@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Defense-in-Depth &amp; Weakest Link Simulator</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --warn: #d97706;
+      --warn-soft: #fffbeb;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 28px 24px 48px;
+    }
+    h1 { margin: 0 0 6px; font-size: 1.65rem; letter-spacing: -0.02em; }
+    .subtitle { margin: 0 0 22px; color: var(--muted); font-size: 0.96rem; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px 24px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+      margin-bottom: 16px;
+    }
+    .step-heading {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .step-title { margin: 0; font-size: 1.02rem; font-weight: 700; }
+    .attack-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .atk-btn {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.86rem;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 9px;
+      cursor: pointer;
+    }
+    .atk-btn:hover { border-color: #93c5fd; }
+    .atk-btn.active { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+
+    .attack-explain {
+      margin: 0;
+      padding: 11px 14px;
+      border-radius: 9px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+    .attack-explain strong { color: var(--text); }
+
+    .weak-btn {
+      border: 1px solid #fca5a5;
+      background: var(--danger-soft);
+      color: var(--danger);
+      font-size: 0.84rem;
+      font-weight: 700;
+      padding: 7px 13px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .weak-btn:hover { background: #fee2e2; }
+    .all-btn {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.84rem;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .all-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+      gap: 12px;
+    }
+    .ctrl-toggle {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+      border: 1.5px solid var(--border);
+      border-radius: 11px;
+      padding: 13px 15px;
+      background: var(--bg);
+      cursor: pointer;
+      text-align: left;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .ctrl-toggle:hover { border-color: #93c5fd; }
+    .ctrl-toggle.on { border-color: #6ee7b7; background: var(--success-soft); }
+    .ctrl-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+    }
+    .ctrl-name { font-size: 0.92rem; font-weight: 700; color: var(--text); }
+    .ctrl-full { font-size: 0.78rem; font-weight: 600; color: var(--accent); margin-top: 1px; }
+    .ctrl-desc { font-size: 0.83rem; color: var(--muted); line-height: 1.45; }
+    .ctrl-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 2px;
+    }
+    .role-tag {
+      font-size: 0.71rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 2px 8px;
+      border-radius: 5px;
+      background: #e2e8f0;
+      color: var(--muted);
+    }
+    .ctrl-toggle.on .role-tag { background: rgba(255, 255, 255, 0.8); color: #065f46; }
+    .switch-pill {
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      color: #475569;
+      flex-shrink: 0;
+    }
+    .ctrl-toggle.on .switch-pill { background: var(--success); color: #ffffff; }
+
+    .pipeline {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .node {
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 10px;
+      text-align: center;
+      background: var(--bg);
+      transition: border-color 0.2s, background 0.2s, transform 0.2s;
+    }
+    .node.pulse { transform: translateY(-2px); }
+    .node.pass { border-color: #fca5a5; background: #fff5f5; }
+    .node.stop { border-color: var(--success); background: var(--success-soft); }
+    .node.detect { border-color: var(--warn); background: var(--warn-soft); }
+    .node.breach { border-color: var(--danger); background: #fee2e2; }
+    .node-stage { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+    .node-title { font-size: 0.88rem; font-weight: 700; margin-bottom: 8px; }
+    .node-badge {
+      display: inline-block;
+      font-size: 0.7rem;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      color: var(--text);
+    }
+    .node.stop .node-badge { background: var(--success); color: #ffffff; }
+    .node.detect .node-badge { background: var(--warn); color: #ffffff; }
+    .node.breach .node-badge { background: var(--danger); color: #ffffff; }
+    .node.pass .node-badge { background: #fecaca; color: #991b1b; }
+
+    .outcome-banner {
+      border-radius: 10px;
+      padding: 14px 18px;
+      font-size: 0.93rem;
+      border: 1px solid var(--border);
+    }
+    .outcome-banner.safe { background: var(--success-soft); border-color: #6ee7b7; color: #065f46; }
+    .outcome-banner.warn { background: var(--warn-soft); border-color: #fcd34d; color: #92400e; }
+    .outcome-banner.fail { background: var(--danger-soft); border-color: #fca5a5; color: #991b1b; }
+
+    .takeaway {
+      background: var(--accent-soft);
+      border: 1px solid #bfdbfe;
+      border-radius: 12px;
+      padding: 14px 18px;
+      font-size: 0.92rem;
+      color: #1e3a8a;
+    }
+    @media (max-width: 760px) {
+      .pipeline { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <h1>Defense-in-Depth &amp; Weakest Link Simulator</h1>
+    <p class="subtitle">Pick an attack, turn security layers on or off, and see how each defense helps—or how one missing layer creates a weakest link.</p>
+
+    <section class="card">
+      <div class="step-heading">
+        <h2 class="step-title">Step 1 &bull; Select an Attack</h2>
+      </div>
+      <div class="attack-pills" id="attackPills"></div>
+      <p class="attack-explain" id="attackExplain"></p>
+    </section>
+
+    <section class="card">
+      <div class="step-heading">
+        <h2 class="step-title">Step 2 &bull; Toggle Security Controls (Click to Turn ON/OFF)</h2>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="all-btn" id="enableAllBtn">Turn All ON</button>
+          <button class="weak-btn" id="weakLinkBtn">Show Weakest Link</button>
+        </div>
+      </div>
+      <div class="controls-grid" id="controlsGrid"></div>
+    </section>
+
+    <section class="card">
+      <div class="step-heading">
+        <h2 class="step-title">Step 3 &bull; Live Attack Path</h2>
+        <button class="all-btn" id="replayBtn">Replay Flow</button>
+      </div>
+      <div class="pipeline" id="pipeline"></div>
+      <div class="outcome-banner" id="outcomeBanner"></div>
+    </section>
+
+    <div class="takeaway">
+      <strong>Key Takeaway:</strong> Combining <strong>Prevention</strong>, <strong>Detection</strong>, and <strong>Recovery</strong> layers covers blind spots (<em>Defense-in-Depth</em>). However, if an attack slips past outer layers and the key inner defense is missing, that gap becomes the <strong>Weakest Link</strong>.
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const CONTROLS = [
+        {
+          id: "waf",
+          name: "WAF & Rate Limiter",
+          full: "Web Application Firewall",
+          role: "Prevention • Network Edge",
+          desc: "Inspects incoming web traffic and limits how fast one source can send requests, stopping traffic floods and obvious bad inputs."
+        },
+        {
+          id: "mfa",
+          name: "MFA",
+          full: "Multi-Factor Authentication",
+          role: "Prevention • Login",
+          desc: "Requires a second proof of identity (like an authenticator app code or security key) so a stolen password alone cannot log in."
+        },
+        {
+          id: "param",
+          name: "Parameterized Queries",
+          full: "Safe Database Input Handling",
+          role: "Prevention • App Code",
+          desc: "Keeps user input separate from database commands so anything typed into a form is treated strictly as text, never as code."
+        },
+        {
+          id: "edr",
+          name: "EDR & Activity Alerts",
+          full: "Endpoint Detection & Response",
+          role: "Detection • Server",
+          desc: "Monitors servers in real time for suspicious behavior (such as unexpected commands or unusual logins) and alerts or isolates the machine."
+        },
+        {
+          id: "backup",
+          name: "Read-Only Backups",
+          full: "Immutable Backups & Failover",
+          role: "Recovery • Data",
+          desc: "Stores locked, tamper-proof copies of data and standby servers so the system can be restored even if files are deleted or encrypted."
+        }
+      ];
+
+      const ATTACKS = [
+        {
+          id: "sqli",
+          name: "SQL Injection",
+          summary: "<strong>SQL (Structured Query Language) Injection:</strong> An attacker types disguised database commands into a website's search or login form to read or delete records.",
+          weakLink: "param",
+          evaluate(on) {
+            if (on.param) {
+              return {
+                stages: ["SENT", "SLIPPED PAST", "NO LOGIN NEEDED", "BLOCKED", "SAFE"],
+                classes: ["pass", "pass", "pass", "stop", "stop"],
+                tone: "safe",
+                msg: "<strong>Stopped by Parameterized Queries:</strong> The disguised SQL slipped past the outer Web Application Firewall, but parameterized queries treated the input strictly as plain text."
+              };
+            }
+            if (on.edr) {
+              return {
+                stages: ["SENT", "SLIPPED PAST", "NO LOGIN NEEDED", "EXPLOITED", "DETECTED"],
+                classes: ["pass", "pass", "pass", "pass", "detect"],
+                tone: "warn",
+                msg: "<strong>Weakest Link Hit, Then Detected:</strong> Without parameterized queries, the attacker altered the database—but Endpoint Detection &amp; Response (EDR) spotted the abnormal database activity and raised an alert."
+              };
+            }
+            if (on.backup) {
+              return {
+                stages: ["SENT", "SLIPPED PAST", "NO LOGIN NEEDED", "EXPLOITED", "RESTORED"],
+                classes: ["pass", "pass", "pass", "pass", "detect"],
+                tone: "warn",
+                msg: "<strong>Damaged, Then Recovered:</strong> Without parameterized queries, the attacker erased database rows—but read-only backups allowed the team to restore the data after brief downtime."
+              };
+            }
+            return {
+              stages: ["SENT", "SLIPPED PAST", "NO LOGIN NEEDED", "EXPLOITED", "BREACHED"],
+              classes: ["pass", "pass", "pass", "pass", "breach"],
+              tone: "fail",
+              msg: "<strong>Total Breach:</strong> With no parameterized queries, no detection, and no backups, the attacker altered and permanently destroyed database records."
+            };
+          }
+        },
+        {
+          id: "phish",
+          name: "Stolen Password (Phishing)",
+          summary: "<strong>Phishing:</strong> An attacker tricks an administrator into typing their real username and password on a fake login page, then tries to sign in.",
+          weakLink: "mfa",
+          evaluate(on) {
+            if (on.mfa) {
+              return {
+                stages: ["SENT", "NORMAL TRAFFIC", "BLOCKED (MFA)", "UNREACHED", "SAFE"],
+                classes: ["pass", "pass", "stop", "stop", "stop"],
+                tone: "safe",
+                msg: "<strong>Stopped by Multi-Factor Authentication (MFA):</strong> The login request looked like normal web traffic to the firewall, but MFA blocked the attacker because they lacked the second verification factor."
+              };
+            }
+            if (on.edr) {
+              return {
+                stages: ["SENT", "NORMAL TRAFFIC", "LOGGED IN!", "CAUGHT (EDR)", "CONTAINED"],
+                classes: ["pass", "pass", "pass", "detect", "detect"],
+                tone: "warn",
+                msg: "<strong>Weakest Link (No MFA):</strong> The attacker signed in with the stolen password, but EDR caught the suspicious login location and behavior before major damage occurred."
+              };
+            }
+            if (on.backup) {
+              return {
+                stages: ["SENT", "NORMAL TRAFFIC", "LOGGED IN!", "DATA WIPED", "RESTORED"],
+                classes: ["pass", "pass", "pass", "pass", "detect"],
+                tone: "warn",
+                msg: "<strong>Recovered After Takeover:</strong> Without MFA, the attacker took over the admin account and deleted files—read-only backups allowed recovery afterward."
+              };
+            }
+            return {
+              stages: ["SENT", "NORMAL TRAFFIC", "LOGGED IN!", "ABUSED", "BREACHED"],
+              classes: ["pass", "pass", "pass", "pass", "breach"],
+              tone: "fail",
+              msg: "<strong>Total Breach:</strong> With only a password protecting the admin account and no monitoring or backups, the attacker gained full control."
+            };
+          }
+        },
+        {
+          id: "ddos",
+          name: "Traffic Flood (DDoS)",
+          summary: "<strong>DDoS (Distributed Denial of Service):</strong> Thousands of hijacked devices send millions of fake requests at once to overwhelm a website so real users cannot connect.",
+          weakLink: "waf",
+          evaluate(on) {
+            if (on.waf) {
+              return {
+                stages: ["FLOODING", "BLOCKED (Rate Limit)", "UNREACHED", "UNREACHED", "SAFE"],
+                classes: ["pass", "stop", "stop", "stop", "stop"],
+                tone: "safe",
+                msg: "<strong>Stopped at the Network Edge:</strong> The Web Application Firewall and rate limiter dropped the flood of fake requests before they could overwhelm the servers."
+              };
+            }
+            if (on.backup) {
+              return {
+                stages: ["FLOODING", "OVERLOADED", "SLOWED", "DEGRADED", "FAILOVER"],
+                classes: ["pass", "pass", "pass", "pass", "detect"],
+                tone: "warn",
+                msg: "<strong>Weakest Link (No Rate Limiter):</strong> Unfiltered traffic flooded the main server, though standby failover servers kept basic service partially alive."
+              };
+            }
+            return {
+              stages: ["FLOODING", "OVERLOADED", "TIMED OUT", "CRASHED", "OFFLINE"],
+              classes: ["pass", "pass", "pass", "pass", "breach"],
+              tone: "fail",
+              msg: "<strong>Service Offline (Availability Lost):</strong> Without rate limiting or failover servers, the flood knocked the website offline for all legitimate users."
+            };
+          }
+        },
+        {
+          id: "zeroday",
+          name: "New Software Bug (Zero-Day)",
+          summary: "<strong>Zero-Day Remote Code Execution (RCE):</strong> An attacker exploits a brand-new software flaw nobody has patched yet to run unauthorized commands directly on the server.",
+          weakLink: "edr",
+          evaluate(on) {
+            if (on.edr) {
+              return {
+                stages: ["SENT", "LOOKED VALID", "NO LOGIN NEEDED", "CAUGHT &amp; ISOLATED", "SAFE"],
+                classes: ["pass", "pass", "pass", "stop", "stop"],
+                tone: "safe",
+                msg: "<strong>Stopped by Endpoint Detection &amp; Response (EDR):</strong> Because the bug was brand-new, prevention layers didn't recognize it—but EDR caught the server running an unexpected command and isolated it."
+              };
+            }
+            if (on.backup) {
+              return {
+                stages: ["SENT", "LOOKED VALID", "NO LOGIN NEEDED", "SECRET STOLEN", "SILENT BREACH"],
+                classes: ["pass", "pass", "pass", "pass", "breach"],
+                tone: "fail",
+                msg: "<strong>Weakest Link (No Detection):</strong> Even with read-only backups turned on, turning off EDR let the attacker quietly copy confidential data—backups cannot undo a secret leak."
+              };
+            }
+            return {
+              stages: ["SENT", "LOOKED VALID", "NO LOGIN NEEDED", "SERVER HIJACKED", "BREACHED"],
+              classes: ["pass", "pass", "pass", "pass", "breach"],
+              tone: "fail",
+              msg: "<strong>Total Breach:</strong> The unknown bug bypassed prevention and ran completely undetected on the server."
+            };
+          }
+        }
+      ];
+
+      let activeAtk = ATTACKS[0];
+      const state = { waf: true, mfa: true, param: true, edr: true, backup: true };
+
+      const attackPills = document.getElementById("attackPills");
+      const attackExplain = document.getElementById("attackExplain");
+      const controlsGrid = document.getElementById("controlsGrid");
+      const pipeline = document.getElementById("pipeline");
+      const outcomeBanner = document.getElementById("outcomeBanner");
+      const enableAllBtn = document.getElementById("enableAllBtn");
+      const weakLinkBtn = document.getElementById("weakLinkBtn");
+      const replayBtn = document.getElementById("replayBtn");
+
+      const STAGE_NAMES = [
+        ["Stage 1", "Attacker"],
+        ["Stage 2", "Network Edge"],
+        ["Stage 3", "Login"],
+        ["Stage 4", "App & Server"],
+        ["Stage 5", "Core Data"]
+      ];
+
+      function render() {
+        attackPills.innerHTML = ATTACKS.map(a => `
+          <button class="atk-btn ${a.id === activeAtk.id ? "active" : ""}" data-id="${a.id}">${a.name}</button>
+        `).join("");
+        attackPills.querySelectorAll(".atk-btn").forEach(btn => {
+          btn.addEventListener("click", () => {
+            activeAtk = ATTACKS.find(x => x.id === btn.dataset.id);
+            render();
+          });
+        });
+
+        attackExplain.innerHTML = activeAtk.summary;
+
+        controlsGrid.innerHTML = CONTROLS.map(c => {
+          const isOn = state[c.id];
+          return `
+            <button class="ctrl-toggle ${isOn ? "on" : ""}" data-id="${c.id}" type="button">
+              <div class="ctrl-top">
+                <div>
+                  <div class="ctrl-name">${c.name}</div>
+                  <div class="ctrl-full">${c.full}</div>
+                </div>
+                <span class="switch-pill">${isOn ? "ON" : "OFF"}</span>
+              </div>
+              <div class="ctrl-desc">${c.desc}</div>
+              <div class="ctrl-meta">
+                <span class="role-tag">${c.role}</span>
+              </div>
+            </button>
+          `;
+        }).join("");
+        controlsGrid.querySelectorAll(".ctrl-toggle").forEach(btn => {
+          btn.addEventListener("click", () => {
+            state[btn.dataset.id] = !state[btn.dataset.id];
+            render();
+          });
+        });
+
+        const res = activeAtk.evaluate(state);
+        pipeline.innerHTML = STAGE_NAMES.map((st, idx) => `
+          <div class="node ${res.classes[idx]}" id="node-${idx}">
+            <div class="node-stage">${st[0]}</div>
+            <div class="node-title">${st[1]}</div>
+            <span class="node-badge">${res.stages[idx]}</span>
+          </div>
+        `).join("");
+
+        outcomeBanner.className = `outcome-banner ${res.tone}`;
+        outcomeBanner.innerHTML = res.msg;
+      }
+
+      enableAllBtn.addEventListener("click", () => {
+        CONTROLS.forEach(c => { state[c.id] = true; });
+        render();
+      });
+
+      weakLinkBtn.addEventListener("click", () => {
+        CONTROLS.forEach(c => { state[c.id] = c.id !== activeAtk.weakLink; });
+        render();
+      });
+
+      replayBtn.addEventListener("click", () => {
+        let i = 0;
+        const stepTimer = setInterval(() => {
+          const el = document.getElementById(`node-${i}`);
+          if (el) {
+            el.classList.add("pulse");
+            setTimeout(() => el.classList.remove("pulse"), 240);
+          }
+          i++;
+          if (i >= 5) clearInterval(stepTimer);
+        }, 160);
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>

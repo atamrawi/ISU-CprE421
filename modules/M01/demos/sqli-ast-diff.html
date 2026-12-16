@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SQL Injection Live AST Diff</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --warn: #d97706;
+      --warn-soft: #fffbeb;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container {
+      max-width: 940px;
+      margin: 0 auto;
+      padding: 28px 24px 52px;
+    }
+    .pill {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    h1 { margin: 0 0 6px; font-size: 1.65rem; letter-spacing: -0.02em; }
+    .subtitle { margin: 0 0 20px; color: var(--muted); font-size: 0.96rem; }
+
+    .controls-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .toggle-group {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--card);
+    }
+    .toggle-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 9px 15px;
+      font-size: 0.86rem;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    .toggle-btn + .toggle-btn { border-left: 1px solid var(--border); }
+    .toggle-btn.active-vuln { background: var(--danger-soft); color: var(--danger); }
+    .toggle-btn.active-fix { background: var(--success-soft); color: var(--success); }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px 24px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+      margin-bottom: 16px;
+    }
+    .card-title { margin: 0 0 12px; font-size: 1.02rem; font-weight: 700; }
+    .preset-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .preset-btn {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.84rem;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .preset-btn.active { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+
+    .inputs-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .field label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .field input {
+      width: 100%;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-family: var(--mono);
+      font-size: 0.88rem;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    .sql-box {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 10px;
+      padding: 15px 18px;
+      font-family: var(--mono);
+      font-size: 0.88rem;
+      line-height: 1.65;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .kw { color: #93c5fd; font-weight: 700; }
+    .lit { color: #a7f3d0; }
+    .inj { background: rgba(220, 38, 38, 0.35); color: #fecaca; padding: 1px 4px; border-radius: 4px; font-weight: 700; }
+    .cmt { color: #64748b; text-decoration: line-through; }
+    .param { background: rgba(5, 150, 105, 0.35); color: #6ee7b7; padding: 1px 5px; border-radius: 4px; font-weight: 700; }
+    .params-foot {
+      margin-top: 10px;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      color: #065f46;
+      background: var(--success-soft);
+      border: 1px solid #6ee7b7;
+      border-radius: 8px;
+      padding: 8px 12px;
+    }
+
+    .ast-wrap { display: grid; gap: 10px; margin-bottom: 14px; }
+    .ast-stmt {
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      background: var(--bg);
+    }
+    .ast-stmt.danger { border-color: #fca5a5; background: var(--danger-soft); }
+    .ast-stmt.safe { border-color: #6ee7b7; background: var(--success-soft); }
+    .ast-head { font-weight: 700; font-size: 0.9rem; margin-bottom: 6px; }
+    .ast-node {
+      margin-left: 16px;
+      padding-left: 12px;
+      border-left: 2px solid #cbd5e1;
+      font-family: var(--mono);
+      font-size: 0.83rem;
+      margin-top: 4px;
+    }
+    .ast-node.bad { border-left-color: var(--danger); color: #991b1b; font-weight: 700; }
+    .ast-node.dim { border-left-color: #94a3b8; color: #64748b; font-style: italic; }
+
+    .verdict {
+      border-radius: 10px;
+      padding: 13px 16px;
+      font-size: 0.92rem;
+      border: 1px solid var(--border);
+    }
+    .verdict.safe { background: var(--success-soft); border-color: #6ee7b7; color: #065f46; }
+    .verdict.warn { background: var(--warn-soft); border-color: #fcd34d; color: #92400e; }
+    .verdict.danger { background: var(--danger-soft); border-color: #fca5a5; color: #991b1b; }
+
+    .takeaway {
+      background: var(--accent-soft);
+      border: 1px solid #bfdbfe;
+      border-radius: 12px;
+      padding: 14px 18px;
+      font-size: 0.92rem;
+      color: #1e3a8a;
+    }
+    .hidden { display: none; }
+    @media (max-width: 680px) {
+      .inputs-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <h1>SQL Injection Live AST Diff</h1>
+    <p class="subtitle">Watch untrusted input reshape the PostgreSQL parse tree under string concatenation—and lock cleanly inside a literal under parameterized queries.</p>
+
+    <div class="controls-bar">
+      <div class="toggle-group">
+        <button class="toggle-btn active-vuln" id="btnVuln">Vulnerable: String Concatenation</button>
+        <button class="toggle-btn" id="btnFixed">Fixed: Parameterized Query ($1, $2)</button>
+      </div>
+      <span class="pill">Dialect: PostgreSQL</span>
+    </div>
+
+    <section class="card">
+      <h2 class="card-title">Step 1 &bull; Choose Payload or Edit Login Fields</h2>
+      <div class="preset-row" id="presetRow"></div>
+      <div class="inputs-grid">
+        <div class="field">
+          <label for="userIn">Username (<code>$user</code>)</label>
+          <input id="userIn" type="text" value="admin'; DROP TABLE user_accounts; --" />
+        </div>
+        <div class="field">
+          <label for="pwdIn">Password (<code>$pwd</code>)</label>
+          <input id="pwdIn" type="text" value="any" />
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Step 2 &bull; Generated PostgreSQL Query</h2>
+      <div class="sql-box" id="sqlBox"></div>
+      <div class="params-foot hidden" id="paramsFoot"></div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Step 3 &bull; Live Parse Tree (AST) &amp; Execution Verdict</h2>
+      <div class="ast-wrap" id="astWrap"></div>
+      <div class="verdict" id="verdictBox"></div>
+    </section>
+
+    <div class="takeaway">
+      <strong>Key Takeaway:</strong> In PostgreSQL, <code>--</code> starts a comment (whereas <code>#</code> is an operator, not a comment). Parameterized queries (<code>pg_query_params</code>) enforce structural separation so user input can never become SQL syntax.
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const PRESETS = [
+        { label: "Normal Login", user: "admin", pwd: "@dm!n_2020" },
+        { label: "Comment Bypass", user: "admin' --", pwd: "anything" },
+        { label: "Always-True Bypass", user: "' OR '1'='1' --", pwd: "anything" },
+        { label: "Drop Table", user: "admin'; DROP TABLE user_accounts; --", pwd: "any" }
+      ];
+
+      let isFixed = false;
+      const btnVuln = document.getElementById("btnVuln");
+      const btnFixed = document.getElementById("btnFixed");
+      const presetRow = document.getElementById("presetRow");
+      const userIn = document.getElementById("userIn");
+      const pwdIn = document.getElementById("pwdIn");
+      const sqlBox = document.getElementById("sqlBox");
+      const paramsFoot = document.getElementById("paramsFoot");
+      const astWrap = document.getElementById("astWrap");
+      const verdictBox = document.getElementById("verdictBox");
+
+      function esc(s) {
+        return s.replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[ch]));
+      }
+
+      function analyzeVulnerable(user, pwd) {
+        const raw = `SELECT * FROM user_accounts WHERE username='${user}' AND password='${pwd}'`;
+        const quoteIdx = user.indexOf("'");
+        if (quoteIdx === -1 && pwd.indexOf("'") === -1) {
+          const validAdmin = user === "admin" && pwd === "@dm!n_2020";
+          return {
+            kind: validAdmin ? "normal-ok" : "normal-fail",
+            raw,
+            breakout: null
+          };
+        }
+
+        const afterQuote = quoteIdx !== -1 ? user.slice(quoteIdx + 1) : "";
+        const hasMysqlHash = user.includes("#") && !user.includes("--");
+        const hasDrop = /;\s*drop\s+table\s+([a-zA-Z0-9_]+)/i.exec(afterQuote);
+        const hasOrTrue = /\bor\b\s+('1'\s*=\s*'1'|1\s*=\s*1|true)/i.test(afterQuote);
+        const hasCmt = user.includes("--");
+
+        if (hasMysqlHash) {
+          return { kind: "pg-syntax-err", raw, detail: "PostgreSQL uses -- for comments (# triggers a syntax error in Postgres)." };
+        }
+        if (hasDrop) {
+          return { kind: "drop", raw, table: hasDrop[1], hasCmt };
+        }
+        if (hasOrTrue) {
+          return { kind: "or-bypass", raw, hasCmt };
+        }
+        if (hasCmt && quoteIdx !== -1) {
+          return { kind: "cmt-bypass", raw, targetUser: user.slice(0, quoteIdx) };
+        }
+        return { kind: "pg-syntax-err", raw, detail: "Unbalanced single quote breaks SQL grammar (syntax error)." };
+      }
+
+      function renderSql(user, pwd, analysis) {
+        if (isFixed) {
+          sqlBox.innerHTML =
+            `<span class="kw">SELECT</span> * <span class="kw">FROM</span> user_accounts <span class="kw">WHERE</span> username = <span class="param">$1</span> <span class="kw">AND</span> password = <span class="param">$2</span>`;
+          paramsFoot.classList.remove("hidden");
+          paramsFoot.textContent = `pg_query_params($conn, $sql, [$1 => ${JSON.stringify(user)}, $2 => ${JSON.stringify(pwd)}])`;
+          return;
+        }
+        paramsFoot.classList.add("hidden");
+
+        if (analysis.kind === "normal-ok" || analysis.kind === "normal-fail") {
+          sqlBox.innerHTML =
+            `<span class="kw">SELECT</span> * <span class="kw">FROM</span> user_accounts <span class="kw">WHERE</span> username=<span class="lit">'${esc(user)}'</span> <span class="kw">AND</span> password=<span class="lit">'${esc(pwd)}'</span>`;
+          return;
+        }
+
+        const q = user.indexOf("'");
+        const prefix = q >= 0 ? user.slice(0, q) : user;
+        const rest = q >= 0 ? user.slice(q) : "";
+        const cmtPos = rest.indexOf("--");
+        if (cmtPos >= 0) {
+          const injected = rest.slice(0, cmtPos);
+          const tail = rest.slice(cmtPos) + `' AND password='${pwd}'`;
+          sqlBox.innerHTML =
+            `<span class="kw">SELECT</span> * <span class="kw">FROM</span> user_accounts <span class="kw">WHERE</span> username=<span class="lit">'${esc(prefix)}</span><span class="inj">${esc(injected)}</span><span class="cmt">${esc(tail)}</span>`;
+        } else {
+          sqlBox.innerHTML =
+            `<span class="kw">SELECT</span> * <span class="kw">FROM</span> user_accounts <span class="kw">WHERE</span> username=<span class="lit">'${esc(prefix)}</span><span class="inj">${esc(rest)}</span><span class="lit">'</span> <span class="kw">AND</span> password=<span class="lit">'${esc(pwd)}'</span>`;
+        }
+      }
+
+      function renderAst(user, pwd, analysis) {
+        if (isFixed) {
+          const ok = user === "admin" && pwd === "@dm!n_2020";
+          astWrap.innerHTML = `
+            <div class="ast-stmt safe">
+              <div class="ast-head">Single Prepared Statement: SELECT (Structure Locked)</div>
+              <div class="ast-node">FROM user_accounts</div>
+              <div class="ast-node">WHERE (username == StringLiteral(${esc(JSON.stringify(user))}))</div>
+              <div class="ast-node">&nbsp;&nbsp;AND (password == StringLiteral(${esc(JSON.stringify(pwd))}))</div>
+            </div>
+          `;
+          verdictBox.className = "verdict safe";
+          verdictBox.innerHTML = ok
+            ? "<strong>SAFE &amp; AUTHENTICATED:</strong> Valid credentials matched 1 row with structure guaranteed immutable."
+            : "<strong>SAFE — TREATED AS DATA:</strong> Even with SQL characters inside input, <code>$1</code> is bound strictly as a literal string—0 rows matched, table untouched.";
+          return;
+        }
+
+        if (analysis.kind === "normal-ok" || analysis.kind === "normal-fail") {
+          const ok = analysis.kind === "normal-ok";
+          astWrap.innerHTML = `
+            <div class="ast-stmt">
+              <div class="ast-head">Statement 1: SELECT</div>
+              <div class="ast-node">FROM user_accounts</div>
+              <div class="ast-node">WHERE (username == '${esc(user)}') AND (password == '${esc(pwd)}')</div>
+            </div>
+          `;
+          verdictBox.className = ok ? "verdict safe" : "verdict warn";
+          verdictBox.innerHTML = ok
+            ? "<strong>NORMAL LOGIN:</strong> Credentials matched 1 admin row."
+            : "<strong>LOGIN DENIED:</strong> No matching user row (query still vulnerable if SQL quotes are injected).";
+        } else if (analysis.kind === "cmt-bypass") {
+          astWrap.innerHTML = `
+            <div class="ast-stmt danger">
+              <div class="ast-head">Statement 1: SELECT (Password Check Erased!)</div>
+              <div class="ast-node">FROM user_accounts</div>
+              <div class="ast-node bad">WHERE username == '${esc(analysis.targetUser)}'</div>
+              <div class="ast-node dim">Ignored via -- comment: AND password='${esc(pwd)}'</div>
+            </div>
+          `;
+          verdictBox.className = "verdict danger";
+          verdictBox.innerHTML = `<strong>AUTH BYPASSED:</strong> Logged in as <code>${esc(analysis.targetUser || "(empty)")}</code> without knowing the password!`;
+        } else if (analysis.kind === "or-bypass") {
+          astWrap.innerHTML = `
+            <div class="ast-stmt danger">
+              <div class="ast-head">Statement 1: SELECT (Tautology Injected!)</div>
+              <div class="ast-node">FROM user_accounts</div>
+              <div class="ast-node bad">WHERE (username == '') OR ('1' == '1')  &larr; Always TRUE</div>
+              <div class="ast-node dim">Ignored via -- comment: AND password='${esc(pwd)}'</div>
+            </div>
+          `;
+          verdictBox.className = "verdict danger";
+          verdictBox.innerHTML = "<strong>AUTH BYPASSED:</strong> <code>'1'='1'</code> returns all user rows (<code>pg_num_rows &gt; 0</code>) &rarr; attacker logged in as admin!";
+        } else if (analysis.kind === "drop") {
+          astWrap.innerHTML = `
+            <div class="ast-stmt danger">
+              <div class="ast-head">Statement 1: SELECT</div>
+              <div class="ast-node">FROM user_accounts WHERE username == 'admin'</div>
+            </div>
+            <div class="ast-stmt danger">
+              <div class="ast-head">Statement 2: DROP TABLE (Stacked Query Injected!)</div>
+              <div class="ast-node bad">DROP TABLE ${esc(analysis.table)}</div>
+              <div class="ast-node dim">Ignored via -- comment: ' AND password='${esc(pwd)}'</div>
+            </div>
+          `;
+          verdictBox.className = "verdict danger";
+          verdictBox.innerHTML = `<strong>SYSTEM CORRUPTION:</strong> Stacked statement dropped table <code>${esc(analysis.table)}</code>!`;
+        } else {
+          astWrap.innerHTML = `
+            <div class="ast-stmt">
+              <div class="ast-head">Parser Error (Malformed SQL Grammar)</div>
+              <div class="ast-node bad">${esc(analysis.detail)}</div>
+            </div>
+          `;
+          verdictBox.className = "verdict warn";
+          verdictBox.innerHTML = `<strong>POSTGRESQL SYNTAX ERROR:</strong> ${esc(analysis.detail)}`;
+        }
+      }
+
+      function render() {
+        btnVuln.className = "toggle-btn" + (isFixed ? "" : " active-vuln");
+        btnFixed.className = "toggle-btn" + (isFixed ? " active-fix" : "");
+
+        const user = userIn.value;
+        const pwd = pwdIn.value;
+
+        presetRow.innerHTML = PRESETS.map((p, idx) => `
+          <button class="preset-btn ${user === p.user && pwd === p.pwd ? "active" : ""}" data-idx="${idx}">${p.label}</button>
+        `).join("");
+        presetRow.querySelectorAll(".preset-btn").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const p = PRESETS[Number(btn.dataset.idx)];
+            userIn.value = p.user;
+            pwdIn.value = p.pwd;
+            render();
+          });
+        });
+
+        const analysis = analyzeVulnerable(user, pwd);
+        renderSql(user, pwd, analysis);
+        renderAst(user, pwd, analysis);
+      }
+
+      btnVuln.addEventListener("click", () => { isFixed = false; render(); });
+      btnFixed.addEventListener("click", () => { isFixed = true; render(); });
+      userIn.addEventListener("input", render);
+      pwdIn.addEventListener("input", render);
+
+      render();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>C-I-A Classifier &amp; Trade-Off Explorer</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --warn: #d97706;
+      --warn-soft: #fffbeb;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 28px 24px 48px;
+    }
+    .pill {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    h1 { margin: 0 0 6px; font-size: 1.65rem; letter-spacing: -0.02em; }
+    .subtitle { margin: 0 0 22px; color: var(--muted); font-size: 0.96rem; }
+
+    .tabs {
+      display: inline-flex;
+      background: #e2e8f0;
+      padding: 4px;
+      border-radius: 10px;
+      gap: 4px;
+      margin-bottom: 22px;
+    }
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.9rem;
+      font-weight: 600;
+      padding: 8px 16px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--card);
+      color: var(--text);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 26px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+      margin-bottom: 18px;
+    }
+    .progress-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .dots { display: flex; gap: 8px; align-items: center; }
+    .dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 999px;
+      background: #cbd5e1;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+    }
+    .dot.active { background: var(--accent); transform: scale(1.2); }
+    .dot.solved { background: var(--success); }
+    .score-pill {
+      font-size: 0.84rem;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: #f1f5f9;
+      color: var(--text);
+    }
+    .incident-title { margin: 0 0 8px; font-size: 1.25rem; font-weight: 700; }
+    .incident-desc { margin: 0 0 16px; font-size: 0.98rem; color: var(--muted); }
+    .select-hint {
+      margin: 0 0 10px;
+      font-size: 0.82rem;
+      font-weight: 650;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+
+    .cia-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .cia-btn {
+      border: 2px solid var(--border);
+      background: var(--bg);
+      border-radius: 12px;
+      padding: 16px 14px;
+      text-align: left;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .cia-btn:hover { border-color: #93c5fd; }
+    .cia-btn.selected {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .cia-btn-letter {
+      display: inline-block;
+      width: 26px;
+      height: 26px;
+      line-height: 26px;
+      text-align: center;
+      border-radius: 7px;
+      background: #e2e8f0;
+      font-weight: 800;
+      font-size: 0.85rem;
+      margin-bottom: 6px;
+    }
+    .cia-btn.selected .cia-btn-letter { background: var(--accent); color: #ffffff; }
+    .cia-btn-name { display: block; font-size: 0.98rem; font-weight: 700; color: var(--text); }
+    .cia-btn-hint { display: block; font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+
+    .actions-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
+    .primary-btn {
+      border: none;
+      background: var(--accent);
+      color: #ffffff;
+      font-size: 0.9rem;
+      font-weight: 600;
+      padding: 9px 18px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .primary-btn:hover { background: #1d4ed8; }
+    .sec-btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 0.88rem;
+      font-weight: 600;
+      padding: 9px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .sec-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+    .sec-btn:disabled { opacity: 0.4; cursor: default; }
+
+    .feedback-box {
+      margin-top: 18px;
+      border-radius: 10px;
+      padding: 16px 18px;
+      border: 1px solid var(--border);
+      font-size: 0.93rem;
+    }
+    .feedback-box.ok { background: var(--success-soft); border-color: #6ee7b7; color: #065f46; }
+    .feedback-box.wrong { background: var(--warn-soft); border-color: #fcd34d; color: #92400e; }
+    .badge-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .ans-badge {
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid rgba(15, 23, 42, 0.12);
+    }
+
+    /* Trade-off Tab */
+    .scenario-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .scen-btn {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      font-size: 0.88rem;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .scen-btn.active { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+    .scen-context {
+      margin: 0 0 18px;
+      font-size: 0.95rem;
+      color: var(--muted);
+    }
+    .slider-panel {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin-bottom: 20px;
+    }
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+      font-weight: 650;
+      font-size: 0.95rem;
+    }
+    .slider-ends {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+    input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+    .meters { display: grid; gap: 14px; }
+    .meter-row { display: grid; grid-template-columns: 140px 1fr 56px; align-items: center; gap: 12px; }
+    .meter-label { font-weight: 650; font-size: 0.92rem; }
+    .meter-track { height: 14px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+    .meter-fill { height: 100%; border-radius: 999px; transition: width 0.18s ease; }
+    .meter-pct { font-family: ui-monospace, Menlo, monospace; font-size: 0.88rem; font-weight: 700; text-align: right; }
+    .tension-note {
+      margin-top: 18px;
+      padding: 14px 16px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      font-size: 0.92rem;
+    }
+    .takeaway {
+      background: var(--accent-soft);
+      border: 1px solid #bfdbfe;
+      border-radius: 12px;
+      padding: 14px 18px;
+      font-size: 0.92rem;
+      color: #1e3a8a;
+    }
+    .hidden { display: none; }
+    @media (max-width: 640px) {
+      .cia-grid { grid-template-columns: 1fr; }
+      .meter-row { grid-template-columns: 1fr; gap: 4px; }
+      .meter-pct { text-align: left; }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <h1>C-I-A Classifier &amp; Trade-Off Explorer</h1>
+    <p class="subtitle">Practice mapping everyday security incidents to Confidentiality, Integrity, and Availability, then explore how strengthening one can affect the others.</p>
+
+    <div class="tabs" role="tablist">
+      <button class="tab-btn active" id="tab1" role="tab" aria-selected="true">1. Classify Incidents</button>
+      <button class="tab-btn" id="tab2" role="tab" aria-selected="false">2. Explore C-I-A Trade-Offs</button>
+    </div>
+
+    <!-- TAB 1: CLASSIFIER -->
+    <section id="panel1">
+      <div class="card">
+        <div class="progress-bar">
+          <div class="dots" id="dots"></div>
+          <span class="score-pill" id="scorePill">Score: 0 / 6</span>
+        </div>
+
+        <h2 class="incident-title" id="incTitle"></h2>
+        <p class="incident-desc" id="incDesc"></p>
+        <p class="select-hint">Select all pillars that were violated (one or more):</p>
+
+        <div class="cia-grid">
+          <button class="cia-btn" data-prop="C">
+            <span class="cia-btn-letter">C</span>
+            <span class="cia-btn-name">Confidentiality</span>
+            <span class="cia-btn-hint">Unauthorized viewing or leaking</span>
+          </button>
+          <button class="cia-btn" data-prop="I">
+            <span class="cia-btn-letter">I</span>
+            <span class="cia-btn-name">Integrity</span>
+            <span class="cia-btn-hint">Unauthorized changing or corruption</span>
+          </button>
+          <button class="cia-btn" data-prop="A">
+            <span class="cia-btn-letter">A</span>
+            <span class="cia-btn-name">Availability</span>
+            <span class="cia-btn-hint">Blocked or delayed access</span>
+          </button>
+        </div>
+
+        <div class="actions-row">
+          <div class="btn-group">
+            <button class="primary-btn" id="checkBtn">Check Answer</button>
+            <button class="sec-btn" id="resetChoiceBtn">Clear</button>
+          </div>
+          <div class="btn-group">
+            <button class="sec-btn" id="prevInc">&larr; Prev</button>
+            <button class="sec-btn" id="nextInc">Next &rarr;</button>
+          </div>
+        </div>
+
+        <div class="feedback-box hidden" id="feedbackBox"></div>
+      </div>
+
+      <div class="takeaway">
+        <strong>Key Takeaway:</strong> Some incidents affect just one pillar, while many real-world breaches hit two or all three at once (for example, ransomware that both leaks and encrypts files).
+      </div>
+    </section>
+
+    <!-- TAB 2: TRADE-OFF EXPLORER -->
+    <section id="panel2" class="hidden">
+      <div class="card">
+        <div class="scenario-pills" id="scenPills"></div>
+        <p class="scen-context" id="scenContext"></p>
+
+        <div class="slider-panel">
+          <div class="slider-head">
+            <span id="sliderLabel"></span>
+            <span class="pill" id="sliderValLabel"></span>
+          </div>
+          <input type="range" id="policySlider" min="0" max="100" value="50" />
+          <div class="slider-ends">
+            <span id="leftEnd"></span>
+            <span id="rightEnd"></span>
+          </div>
+        </div>
+
+        <div class="meters" id="meters"></div>
+        <div class="tension-note" id="tensionNote"></div>
+      </div>
+
+      <div class="takeaway">
+        <strong>Key Takeaway:</strong> Security is a balancing act—making a system stricter or more redundant often improves one C-I-A pillar while putting pressure on another.
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const tab1 = document.getElementById("tab1");
+      const tab2 = document.getElementById("tab2");
+      const panel1 = document.getElementById("panel1");
+      const panel2 = document.getElementById("panel2");
+
+      function setTab(n) {
+        const isOne = n === 1;
+        tab1.classList.toggle("active", isOne);
+        tab2.classList.toggle("active", !isOne);
+        tab1.setAttribute("aria-selected", String(isOne));
+        tab2.setAttribute("aria-selected", String(!isOne));
+        panel1.classList.toggle("hidden", !isOne);
+        panel2.classList.toggle("hidden", isOne);
+      }
+      tab1.addEventListener("click", () => setTab(1));
+      tab2.addEventListener("click", () => setTab(2));
+
+      // --- Incident Classifier Data ---
+      const INCIDENTS = [
+        {
+          title: "1. Accidentally Public Grade Spreadsheet",
+          desc: "A teaching assistant accidentally sets a shared spreadsheet of exam scores and student IDs to 'Anyone with the link can view.' No grades are changed, and students can still view their scores.",
+          answer: ["C"],
+          explain: "Only Confidentiality is violated: unauthorized people can read private grades, while the data stays accurate (Integrity) and accessible (Availability)."
+        },
+        {
+          title: "2. Secretly Altered Grade in the Portal",
+          desc: "Someone guesses an instructor's password and quietly changes one student's final exam score from 62% to 98%. The portal stays online and no private information is leaked.",
+          answer: ["I"],
+          explain: "Integrity is violated because an unauthorized person modified trusted data. The system remained online (Availability) and no secrets were disclosed (Confidentiality)."
+        },
+        {
+          title: "3. Course Registration Flooded on Opening Day",
+          desc: "Right as Fall registration opens, attackers overwhelm the university website with millions of fake requests, crashing the site so students cannot enroll. No student data is read or modified.",
+          answer: ["A"],
+          explain: "Availability is violated: legitimate students are blocked from using the service on time, even though the underlying records remain private and unchanged."
+        },
+        {
+          title: "4. Stolen Unlocked Laptop",
+          desc: "Your laptop—with no login password and no cloud backup—is stolen from a coffee shop. It contains your private tax forms and the only copy of your term paper due tomorrow.",
+          answer: ["C", "A"],
+          explain: "Two pillars fail: the thief can read your private documents (Confidentiality), and you lose access to your own files when you need them (Availability)."
+        },
+        {
+          title: "5. Corrupted & Wiped Public Class Project",
+          desc: "An attacker hijacks a public GitHub repository for a class project, replaces the source code with broken garbage files, and deletes the download page so teammates cannot run the app.",
+          answer: ["I", "A"],
+          explain: "Because the repository was already public, Confidentiality is not affected—but replacing the code with garbage breaks Integrity, and deleting the working app breaks Availability."
+        },
+        {
+          title: "6. Hospital Ransomware with Data Leak",
+          desc: "Attackers break into a hospital network, copy patient medical records to threaten a public leak, and then encrypt all hospital computers so doctors cannot open patient charts.",
+          answer: ["C", "I", "A"],
+          explain: "All three pillars fail: stealing private patient files breaks Confidentiality, encrypting and altering the files breaks Integrity, and locking doctors out breaks Availability."
+        }
+      ];
+
+      let curIdx = 0;
+      const selections = INCIDENTS.map(() => new Set());
+      const checked = INCIDENTS.map(() => false);
+      const dotsEl = document.getElementById("dots");
+      const scorePill = document.getElementById("scorePill");
+      const incTitle = document.getElementById("incTitle");
+      const incDesc = document.getElementById("incDesc");
+      const ciaBtns = Array.from(document.querySelectorAll(".cia-btn"));
+      const checkBtn = document.getElementById("checkBtn");
+      const resetChoiceBtn = document.getElementById("resetChoiceBtn");
+      const prevInc = document.getElementById("prevInc");
+      const nextInc = document.getElementById("nextInc");
+      const feedbackBox = document.getElementById("feedbackBox");
+
+      function isCorrect(idx) {
+        const ans = INCIDENTS[idx].answer;
+        const sel = selections[idx];
+        return sel.size === ans.length && ans.every(p => sel.has(p));
+      }
+
+      function renderClassifier() {
+        const solvedCount = INCIDENTS.filter((_, i) => checked[i] && isCorrect(i)).length;
+        scorePill.textContent = `Score: ${solvedCount} / ${INCIDENTS.length}`;
+
+        dotsEl.innerHTML = INCIDENTS.map((_, i) => {
+          const cls = ["dot"];
+          if (i === curIdx) cls.push("active");
+          else if (checked[i] && isCorrect(i)) cls.push("solved");
+          return `<button class="${cls.join(" ")}" data-i="${i}" aria-label="Incident ${i + 1}"></button>`;
+        }).join("");
+        dotsEl.querySelectorAll(".dot").forEach(d => {
+          d.addEventListener("click", () => { curIdx = Number(d.dataset.i); renderClassifier(); });
+        });
+
+        const item = INCIDENTS[curIdx];
+        incTitle.textContent = item.title;
+        incDesc.textContent = item.desc;
+
+        const sel = selections[curIdx];
+        ciaBtns.forEach(btn => {
+          btn.classList.toggle("selected", sel.has(btn.dataset.prop));
+        });
+
+        prevInc.disabled = curIdx === 0;
+        nextInc.disabled = curIdx === INCIDENTS.length - 1;
+
+        if (!checked[curIdx]) {
+          feedbackBox.classList.add("hidden");
+        } else {
+          const ok = isCorrect(curIdx);
+          const names = { C: "Confidentiality", I: "Integrity", A: "Availability" };
+          feedbackBox.className = "feedback-box " + (ok ? "ok" : "wrong");
+          const badges = item.answer.map(p => `<span class="ans-badge">${names[p]} (${p})</span>`).join("");
+          feedbackBox.innerHTML = `
+            <div class="badge-row">
+              <strong>${ok ? "Correct!" : "Expected Answer:"}</strong>
+              ${badges}
+            </div>
+            <div>${item.explain}</div>
+          `;
+        }
+      }
+
+      ciaBtns.forEach(btn => {
+        btn.addEventListener("click", () => {
+          const p = btn.dataset.prop;
+          const sel = selections[curIdx];
+          if (sel.has(p)) sel.delete(p);
+          else sel.add(p);
+          checked[curIdx] = false;
+          renderClassifier();
+        });
+      });
+
+      checkBtn.addEventListener("click", () => {
+        if (selections[curIdx].size === 0) {
+          feedbackBox.className = "feedback-box wrong";
+          feedbackBox.innerHTML = "<strong>Pick at least one pillar</strong> (C, I, or A) before checking your answer.";
+          return;
+        }
+        checked[curIdx] = true;
+        renderClassifier();
+      });
+      resetChoiceBtn.addEventListener("click", () => {
+        selections[curIdx].clear();
+        checked[curIdx] = false;
+        renderClassifier();
+      });
+      prevInc.addEventListener("click", () => { if (curIdx > 0) { curIdx--; renderClassifier(); } });
+      nextInc.addEventListener("click", () => { if (curIdx < INCIDENTS.length - 1) { curIdx++; renderClassifier(); } });
+
+      // --- Trade-off Explorer ---
+      const SCENARIOS = [
+        {
+          id: "er",
+          name: "Hospital ER Charts",
+          context: "Emergency room doctors need to view a patient's allergies and medications in seconds, while the hospital must keep medical records private and accurate.",
+          sliderLabel: "Login Strictness",
+          left: "No Login (Instant Open)",
+          right: "Password + 2FA + Supervisor Approval",
+          defaultVal: 50,
+          calc(v) {
+            const c = Math.round(20 + v * 0.76);
+            const i = Math.round(40 + v * 0.55);
+            const a = Math.round(98 - Math.pow(v / 100, 1.35) * 68);
+            let note = "A balanced setup (badge tap + logged emergency override) lets doctors act fast while still protecting patient privacy.";
+            if (v < 30) note = "Anyone walking by can open or alter charts (low Confidentiality & Integrity), even though doctors get instant access (high Availability).";
+            if (v > 75) note = "Strict multi-step approvals keep records locked down (high Confidentiality & Integrity), but slow down care when every second counts (low Availability).";
+            return { c, i, a, note };
+          }
+        },
+        {
+          id: "bank",
+          name: "Online Banking Lockout",
+          context: "A banking app must decide how quickly to lock an account when someone enters the wrong password.",
+          sliderLabel: "Account Lockout Strictness",
+          left: "Unlimited Password Tries",
+          right: "Lock After 1 Wrong Try",
+          defaultVal: 50,
+          calc(v) {
+            const c = Math.round(25 + v * 0.70);
+            const i = Math.round(30 + v * 0.65);
+            const a = Math.round(96 - Math.pow(v / 100, 1.3) * 66);
+            let note = "Locking after ~5 failed attempts with a quick reset flow stops password guessing while keeping real customers able to log in.";
+            if (v < 30) note = "Unlimited guesses keep customers from ever getting locked out (high Availability), but let attackers brute-force passwords to view or transfer money (low C & I).";
+            if (v > 75) note = "Locking immediately after a single typo stops attackers (high C & I), but locks out legitimate users who simply mistyped (low Availability).";
+            return { c, i, a, note };
+          }
+        },
+        {
+          id: "backup",
+          name: "University Grade Copies",
+          context: "A university decides whether to keep student grades on a single locked server or replicate copies across multiple cloud regions.",
+          sliderLabel: "Number of Copies & Backups",
+          left: "1 Locked Office Server",
+          right: "Many Cloud Copies Everywhere",
+          defaultVal: 55,
+          calc(v) {
+            const c = Math.round(94 - v * 0.44);
+            const i = Math.round(95 - v * 0.35);
+            const a = Math.round(30 + v * 0.68);
+            let note = "A small number of encrypted, automatically synced backups keeps the grade portal reliable without creating unnecessary exposure.";
+            if (v < 30) note = "One locked server is easy to keep secret and consistent (high Confidentiality & Integrity), but a single hardware failure takes grades offline (low Availability).";
+            if (v > 75) note = "Spreading copies everywhere keeps the portal online even during outages (high Availability), but creates more places to leak data or fall out of sync (lower C & I).";
+            return { c, i, a, note };
+          }
+        }
+      ];
+
+      let activeScen = SCENARIOS[0];
+      const scenPills = document.getElementById("scenPills");
+      const scenContext = document.getElementById("scenContext");
+      const sliderLabel = document.getElementById("sliderLabel");
+      const sliderValLabel = document.getElementById("sliderValLabel");
+      const policySlider = document.getElementById("policySlider");
+      const leftEnd = document.getElementById("leftEnd");
+      const rightEnd = document.getElementById("rightEnd");
+      const metersEl = document.getElementById("meters");
+      const tensionNote = document.getElementById("tensionNote");
+
+      function renderTradeoff() {
+        scenPills.innerHTML = SCENARIOS.map(s => `
+          <button class="scen-btn ${s.id === activeScen.id ? "active" : ""}" data-id="${s.id}">${s.name}</button>
+        `).join("");
+        scenPills.querySelectorAll(".scen-btn").forEach(btn => {
+          btn.addEventListener("click", () => {
+            activeScen = SCENARIOS.find(x => x.id === btn.dataset.id);
+            policySlider.value = String(activeScen.defaultVal);
+            renderTradeoff();
+          });
+        });
+
+        const v = Number(policySlider.value);
+        scenContext.textContent = activeScen.context;
+        sliderLabel.textContent = activeScen.sliderLabel;
+        sliderValLabel.textContent = `${v}%`;
+        leftEnd.textContent = activeScen.left;
+        rightEnd.textContent = activeScen.right;
+
+        const { c, i, a, note } = activeScen.calc(v);
+        const bars = [
+          { name: "Confidentiality", val: c, color: "#2563eb" },
+          { name: "Integrity", val: i, color: "#059669" },
+          { name: "Availability", val: a, color: "#d97706" }
+        ];
+        metersEl.innerHTML = bars.map(b => `
+          <div class="meter-row">
+            <div class="meter-label">${b.name}</div>
+            <div class="meter-track"><div class="meter-fill" style="width:${b.val}%;background:${b.color};"></div></div>
+            <div class="meter-pct">${b.val}%</div>
+          </div>
+        `).join("");
+        tensionNote.innerHTML = `<strong>Trade-Off Analysis:</strong> ${note}`;
+      }
+
+      policySlider.addEventListener("input", renderTradeoff);
+
+      // Init
+      renderClassifier();
+      policySlider.value = String(activeScen.defaultVal);
+      renderTradeoff();
+    })();
+  </script>
+</body>
+</html>

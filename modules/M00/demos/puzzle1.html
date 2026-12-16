@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Unicode Escape — Module 0</title>
+  <style>
+    :root {
+      --bg: #f8fafc; --card: #ffffff; --border: #e2e8f0; --text: #0f172a; --muted: #475569;
+      --accent: #2563eb; --accent-soft: #eff6ff; --success: #059669; --success-soft: #ecfdf5;
+      --warn: #d97706; --warn-soft: #fffbeb; --danger: #dc2626; --danger-soft: #fef2f2;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; line-height: 1.5; }
+    .container { max-width: 1040px; margin: 0 auto; padding: 28px 24px 56px; }
+    .topbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .back-link { color: var(--muted); text-decoration: none; font-size: 0.88rem; font-weight: 500; }
+    .back-link:hover { color: var(--accent); }
+    .pill { padding: 3px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 600; background: var(--accent-soft); color: var(--accent); }
+    h1 { margin: 0 0 16px; font-size: 1.65rem; letter-spacing: -0.02em; }
+    .subtitle { margin: 0 0 20px; color: var(--muted); font-size: 0.95rem; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid var(--border); padding-bottom: 10px; flex-wrap: wrap; }
+    .tab-btn { border: 1px solid var(--border); background: var(--card); color: var(--muted); padding: 8px 16px; border-radius: 10px; font-size: 0.88rem; font-weight: 650; cursor: pointer; }
+    .tab-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04); margin-bottom: 16px; }
+    .grid-2 { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.95fr); gap: 16px; }
+    .grid-2 > * { min-width: 0; }
+    @media (max-width: 820px) { .grid-2 { grid-template-columns: 1fr; } }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+    .chip { border: 1px solid var(--border); background: var(--bg); color: var(--text); padding: 6px 12px; border-radius: 999px; font-size: 0.82rem; font-weight: 650; cursor: pointer; }
+    .chip.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+    .btn { border: 1px solid var(--accent); background: var(--accent); color: #fff; padding: 8px 13px; border-radius: 9px; font-size: 0.82rem; font-weight: 650; cursor: pointer; }
+    .btn.secondary { background: var(--bg); color: var(--text); border-color: var(--border); }
+    .step-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0 0 16px; }
+    @media (max-width: 720px) { .step-strip { grid-template-columns: 1fr 1fr; } }
+    .step-card { border: 1.5px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--bg); font-size: 0.8rem; cursor: pointer; text-align: left; }
+    .step-card.active { border-color: var(--accent); background: var(--accent-soft); }
+    .code-box { background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 14px 16px; font-family: var(--mono); font-size: 0.8rem; line-height: 1.55; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .hl-esc { background: rgba(245, 158, 11, 0.25); color: #fde68a; border-radius: 3px; padding: 1px 2px; }
+    .hl-inj { background: rgba(239, 68, 68, 0.28); color: #fecaca; border-radius: 3px; padding: 1px 2px; font-weight: 700; }
+    .hl-cmt { color: #94a3b8; font-style: italic; }
+    .outcome { padding: 12px 14px; border-radius: 10px; border: 1.5px solid var(--border); font-size: 0.88rem; margin-top: 12px; }
+    .outcome.info { background: var(--accent-soft); border-color: #bfdbfe; color: #1e3a8a; }
+    .outcome.danger { background: var(--danger-soft); border-color: #fca5a5; color: #991b1b; }
+    .outcome.success { background: var(--success-soft); border-color: #6ee7b7; color: #065f46; }
+    .outcome.warn { background: var(--warn-soft); border-color: #fcd34d; color: #92400e; }
+    input[type="text"] { width: 100%; padding: 9px 12px; border: 1px solid var(--border); border-radius: 9px; font-family: var(--mono); font-size: 0.86rem; }
+    code { font-family: var(--mono); font-size: 0.85em; background: #f1f5f9; padding: 1px 5px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <h1>Unicode Escape</h1>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="puzzle" type="button">1. Puzzle1.java Compiler Phase Stepper</button>
+      <button class="tab-btn" data-tab="playground" type="button">2. Java Unicode Escape Playground</button>
+      <button class="tab-btn" data-tab="trojan" type="button">3. Trojan Source (CVE-2021-42574)</button>
+    </div>
+
+    <section id="tab-puzzle" class="tab-panel active">
+      <div class="card">
+        <div class="step-strip">
+          <button class="step-card active" data-step="0" type="button"><strong>Phase 0: Raw File</strong><br/>What a human sees in the editor.</button>
+          <button class="step-card" data-step="1" type="button"><strong>Phase 1: Unicode Pass</strong><br/>JLS &sect;3.3 translates <code>\uXXXX</code> first!</button>
+          <button class="step-card" data-step="2" type="button"><strong>Phase 2: Lexer / Comments</strong><br/><code>/* ... */</code> blocks stripped.</button>
+          <button class="step-card" data-step="3" type="button"><strong>Phase 3: Execution</strong><br/>Compiled bytecode runs.</button>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <div style="font-size:0.78rem; font-weight:700; color:var(--muted); margin-bottom:6px;">COMPILER VIEW OF <code>Puzzle1.java</code></div>
+            <div class="code-box" id="codeView"></div>
+          </div>
+          <div>
+            <div style="font-size:0.78rem; font-weight:700; color:var(--muted); margin-bottom:6px;">WHAT HAPPENS AT THIS STAGE</div>
+            <div class="card" style="background:var(--bg); margin:0;" id="phaseExplain"></div>
+            <div class="chip-row" style="margin-top:12px; margin-bottom:0;">
+              <button class="btn secondary" id="prevStep" type="button">&larr; Previous</button>
+              <button class="btn" id="nextStep" type="button">Next Phase &rarr;</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-playground" class="tab-panel">
+      <div class="card">
+        <h2 style="margin:0 0 8px; font-size:1.1rem;">Java Unicode Escape Playground</h2>
+        <p style="margin:0 0 10px; font-size:0.86rem; color:var(--muted);">Type any short Java snippet (like <code>*/ print("Cruel"); /*</code>) to see its Phase-1 <code>\uXXXX</code> escape form:</p>
+        <input id="uniInput" type="text" value='*/ print("Cruel"); /*' />
+        <div style="font-size:0.78rem; font-weight:700; color:var(--muted); margin:12px 0 6px;">ENCODED AS JAVA UNICODE ESCAPES</div>
+        <div class="code-box" id="uniOut" style="white-space:pre-wrap; word-break:break-all;"></div>
+        <div class="outcome warn"><strong>Compiler rule:</strong> Java does <em>not</em> restrict <code>\uXXXX</code> to string literals. Every character in the source stream is translated before comments or quotes are parsed.</div>
+      </div>
+    </section>
+
+    <section id="tab-trojan" class="tab-panel">
+      <div class="card">
+        <div class="step-strip">
+          <button class="step-card active" data-tstep="0" type="button"><strong>Phase 0: Editor View</strong><br/>What a human sees in the editor.</button>
+          <button class="step-card" data-tstep="1" type="button"><strong>Phase 1: Reveal Bidi</strong><br/>Hidden <code>RLO</code> swaps two chunks.</button>
+          <button class="step-card" data-tstep="2" type="button"><strong>Phase 2: Lexer / Comments</strong><br/><code>/* ... */</code> swallows the <code>if</code>!</button>
+          <button class="step-card" data-tstep="3" type="button"><strong>Phase 3: Execution</strong><br/>Protected code runs anyway.</button>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <div style="font-size:0.78rem; font-weight:700; color:var(--muted); margin-bottom:6px;">VIEW OF <code>AdminCheck.java</code></div>
+            <div class="code-box" id="trojanCodeView"></div>
+          </div>
+          <div>
+            <div style="font-size:0.78rem; font-weight:700; color:var(--muted); margin-bottom:6px;">WHAT HAPPENS AT THIS STAGE</div>
+            <div class="card" style="background:var(--bg); margin:0;" id="trojanExplain"></div>
+            <div class="chip-row" style="margin-top:12px; margin-bottom:0;">
+              <button class="btn secondary" id="prevTrojan" type="button">&larr; Previous</button>
+              <button class="btn" id="nextTrojan" type="button">Next Phase &rarr;</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const tabs = document.querySelectorAll('.tab-btn');
+    const panels = document.querySelectorAll('.tab-panel');
+    tabs.forEach(btn => btn.addEventListener('click', () => {
+      tabs.forEach(b => b.classList.remove('active'));
+      panels.forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+    }));
+
+    let currentStep = 0;
+    const steps = [
+      {
+        code: `public class Puzzle1 {\n  public static void main(String[] args) {\n    print("Hello");\n\n<span class="hl-cmt">    /*\n     * TODO: print World in unicode\n     * </span><span class="hl-esc">\\u002A\\u002F\\u0070\\u0072\\u0069\\u006E\\u0074\\u0028\\u0022\\u0043\\u0072\\u0075\\u0065\\u006C\\u0022\\u0029\\u003B\\u002F\\u002A</span>\n<span class="hl-cmt">     */</span>\n    print("World");\n  }\n}`,
+        html: `<strong>Phase 0 &mdash; Raw Source File</strong><p style="margin:8px 0 0; font-size:0.88rem; color:var(--muted);">Line 8 sits inside a <code>/* ... */</code> block comment. Most programmers assume comments are completely ignored and predict the output will be <code>Hello World</code>.</p>`
+      },
+      {
+        code: `public class Puzzle1 {\n  public static void main(String[] args) {\n    print("Hello");\n\n<span class="hl-cmt">    /*\n     * TODO: print World in unicode\n     * </span><span class="hl-inj">*/ print("Cruel"); /*</span>\n<span class="hl-cmt">     */</span>\n    print("World");\n  }\n}`,
+        html: `<strong>Phase 1 &mdash; Unicode Escape Translation (JLS &sect;3.3)</strong><p style="margin:8px 0 0; font-size:0.88rem; color:var(--muted);">Before tokenization or comment recognition, <code>javac</code> translates <code>\\u002A\\u002F</code> into <code>*/</code>, closing the first comment early! Then <code>print("Cruel");</code> becomes live Java code, and <code>\\u002F\\u002A</code> opens a new <code>/*</code> to swallow the trailing <code>*/</code>.</p>`
+      },
+      {
+        code: `public class Puzzle1 {\n  public static void main(String[] args) {\n    print("Hello");\n\n    <span class="hl-inj">print("Cruel");</span>\n\n    print("World");\n  }\n}`,
+        html: `<strong>Phase 2 &mdash; Lexical Analysis (Comments Stripped)</strong><p style="margin:8px 0 0; font-size:0.88rem; color:var(--muted);">Now the lexer removes both comment blocks: <code>/* * TODO: ... * */</code> and <code>/* */</code>. Only three calls to <code>print(...)</code> remain in the AST.</p>`
+      },
+      {
+        code: `<span style="color:#94a3b8;">$ javac Puzzle1.java &amp;&amp; java Puzzle1</span>\n<span style="color:#34d399; font-weight:700;">Hello Cruel World </span>`,
+        html: `<strong>Phase 3 &mdash; Runtime Output</strong><p style="margin:8px 0 0; font-size:0.88rem; color:var(--muted);"><strong>Result:</strong> <code>Hello Cruel World </code> (note trailing space from <code>s + " "</code>). This proves a foundational SAVSS lesson: <em>human-readable appearance &ne; compiler semantics</em>.</p>`
+      }
+    ];
+
+    function renderStep() {
+      document.getElementById('codeView').innerHTML = steps[currentStep].code;
+      document.getElementById('phaseExplain').innerHTML = steps[currentStep].html;
+      document.querySelectorAll('.step-card').forEach((c, i) => c.classList.toggle('active', i === currentStep));
+      document.getElementById('prevStep').disabled = currentStep === 0;
+      document.getElementById('nextStep').disabled = currentStep === steps.length - 1;
+    }
+
+    document.querySelectorAll('.step-card').forEach(btn => btn.addEventListener('click', () => {
+      currentStep = Number(btn.dataset.step);
+      renderStep();
+    }));
+    document.getElementById('prevStep').addEventListener('click', () => { if (currentStep > 0) { currentStep--; renderStep(); } });
+    document.getElementById('nextStep').addEventListener('click', () => { if (currentStep < steps.length - 1) { currentStep++; renderStep(); } });
+
+    function updateUni() {
+      const txt = document.getElementById('uniInput').value;
+      const esc = Array.from(txt).map(ch => '\\u' + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join('');
+      document.getElementById('uniOut').textContent = esc || '(empty)';
+    }
+    document.getElementById('uniInput').addEventListener('input', updateUni);
+
+    let currentTrojan = 0;
+    const trojanSteps = [
+      {
+        code: `public class AdminCheck {\n  public static void main(String[] args) {\n    boolean isAdmin = false;\n    <span class="hl-cmt">/* check admin */</span> if (isAdmin)\n        grantAdminAccess();\n  }\n}`,
+        html: `<strong>Phase 0 &mdash; What a Human Reviewer Sees</strong><p style="margin:8px 0 0; font-size:0.88rem; color:var(--muted);">Line 4 looks completely harmless: a short comment <code>/* check admin */</code> followed by <code>if (isAdmin)</code>. Since <code>isAdmin</code> is <code>false</code>, any reviewer expects <code>grantAdminAccess()</code> to be skipped.</p>`
+      },
+      {
+        code: `<span class="hl-cmt">// 1. What the editor displays (RLO flips the two chunks):</span>\n    /* <span class="hl-esc">check admin */</span> <span class="hl-inj">if (isAdmin)</span>\n\n<span class="hl-cmt">// 2. Actual order of bytes stored in the file:</span>\n    /* <span class="hl-esc">[RLO]</span> <span class="hl-inj">if (isAdmin)</span> <span class="hl-esc">check admin */</span>`,
+        html: `<strong>Phase 1 &mdash; Reveal Hidden Bidi Control (<code>U+202E RLO</code>)</strong><p style="margin:8px 0 0; font-size:0.88rem; color:var(--muted);">An invisible Right-to-Left Override (<code>RLO</code>) sits right after <code>/*</code>. It tells the editor to draw <span class="hl-esc" style="color:#92400e;">check admin */</span> on the <strong>left</strong> and <span class="hl-inj" style="color:#991b1b;">if (isAdmin)</span> on the <strong>right</strong>&mdash;even though in the actual file, <code>if (isAdmin)</code> comes <em>before</em> the closing <code>*/</code>!</p>`
+      },
+      {
+        code: `public class AdminCheck {\n  public static void main(String[] args) {\n    boolean isAdmin = false;\n    <span class="hl-cmt">/* [RLO] </span><span class="hl-inj">if (isAdmin)</span><span class="hl-cmt"> check admin */</span>\n        <span class="hl-inj">grantAdminAccess();</span>\n  }\n}`,
+        html: `<strong>Phase 2 &mdash; Compiler Lexer Strips Comments</strong><p style="margin:8px 0 0; font-size:0.88rem; color:var(--muted);"><code>javac</code> ignores visual display direction and reads bytes left-to-right. Because <code>if (isAdmin)</code> sits between <code>/*</code> and <code>*/</code>, the entire security check is deleted as a comment&mdash;leaving <code>grantAdminAccess();</code> completely unguarded!</p>`
+      },
+      {
+        code: `<span style="color:#94a3b8;">$ javac AdminCheck.java &amp;&amp; java AdminCheck</span>\n<span style="color:#f87171; font-weight:700;">ADMIN ACCESS GRANTED! (isAdmin = false)</span>`,
+        html: `<strong>Phase 3 &mdash; Runtime Backdoor Triggered</strong><p style="margin:8px 0 0; font-size:0.88rem; color:var(--muted);"><strong>Result:</strong> <code>grantAdminAccess()</code> runs unconditionally even though <code>isAdmin</code> is <code>false</code>. Just like <code>Puzzle1.java</code>, what the human reads differs from what the compiler parses.</p>`
+      }
+    ];
+
+    function renderTrojan() {
+      document.getElementById('trojanCodeView').innerHTML = trojanSteps[currentTrojan].code;
+      document.getElementById('trojanExplain').innerHTML = trojanSteps[currentTrojan].html;
+      document.querySelectorAll('[data-tstep]').forEach((c, i) => c.classList.toggle('active', i === currentTrojan));
+      document.getElementById('prevTrojan').disabled = currentTrojan === 0;
+      document.getElementById('nextTrojan').disabled = currentTrojan === trojanSteps.length - 1;
+    }
+
+    document.querySelectorAll('[data-tstep]').forEach(btn => btn.addEventListener('click', () => {
+      currentTrojan = Number(btn.dataset.tstep);
+      renderTrojan();
+    }));
+    document.getElementById('prevTrojan').addEventListener('click', () => { if (currentTrojan > 0) { currentTrojan--; renderTrojan(); } });
+    document.getElementById('nextTrojan').addEventListener('click', () => { if (currentTrojan < trojanSteps.length - 1) { currentTrojan++; renderTrojan(); } });
+
+    renderStep();
+    updateUni();
+    renderTrojan();
+  </script>
+</body>
+</html>

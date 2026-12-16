@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Evolution of Computer Security (1940s–2026)</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --accent-border: #bfdbfe;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 28px 24px 48px;
+    }
+    .pill {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.65rem;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      margin: 0 0 22px;
+      color: var(--muted);
+      font-size: 0.96rem;
+    }
+    .rail-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 18px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+    .era-btn {
+      flex: 1 0 auto;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      font-size: 0.86rem;
+      font-weight: 650;
+      padding: 10px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      text-align: center;
+      transition: border-color 0.15s, background 0.15s, color 0.15s;
+    }
+    .era-btn:hover { border-color: #93c5fd; color: var(--text); }
+    .era-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .detail-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 26px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+      margin-bottom: 18px;
+    }
+    .detail-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+    .era-title {
+      margin: 0;
+      font-size: 1.35rem;
+      font-weight: 700;
+    }
+    .era-summary {
+      margin: 0 0 20px;
+      color: var(--muted);
+      font-size: 0.96rem;
+    }
+    .quad-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .quad-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+    }
+    .quad-label {
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+    .quad-body {
+      margin: 0;
+      font-size: 0.92rem;
+      color: var(--text);
+    }
+    .glossary-section {
+      margin-top: 20px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+    }
+    .glossary-heading {
+      margin: 0 0 12px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .glossary-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .glossary-item {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 11px 14px;
+      font-size: 0.86rem;
+    }
+    .glossary-term {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+    .term-badge {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 5px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent);
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+    }
+    .term-full {
+      font-weight: 650;
+      color: var(--text);
+      font-size: 0.85rem;
+    }
+    .term-desc {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .nav-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+    .nav-btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 0.88rem;
+      font-weight: 600;
+      padding: 8px 16px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .nav-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+    .nav-btn:disabled { opacity: 0.4; cursor: default; }
+    .counter { font-size: 0.86rem; font-weight: 600; color: var(--muted); }
+    .takeaway {
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      border-radius: 12px;
+      padding: 14px 18px;
+      font-size: 0.92rem;
+      color: #1e3a8a;
+    }
+    @media (max-width: 680px) {
+      .quad-grid,
+      .glossary-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <h1>Evolution of Computer Security (1940s–2026)</h1>
+    <p class="subtitle">Select an era or use the arrow keys to trace how technology shifts reshape security threats, defenses, and terminology.</p>
+
+    <div class="rail-wrap" id="eraRail" role="tablist" aria-label="Security eras"></div>
+
+    <article class="detail-card" id="detailCard"></article>
+
+    <div class="takeaway">
+      <strong>Disruptive Technology Pattern:</strong> New technologies are adopted for convenience and capability before security controls exist—leaving systems vulnerable until defenses catch up.
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const ERAS = [
+        {
+          label: "1940s",
+          title: "1940s: Early Electronic Computing",
+          summary: "Isolated, single-purpose calculation engines operated inside physically guarded rooms.",
+          tech: "Early stored-program machines—such as the 1948 Manchester Baby (computing the highest proper factor of 2^18) and ENIAC.",
+          asset: "Physical hardware and the integrity of military and scientific calculations; no shared user accounts existed.",
+          milestone: "1948 first stored-program execution; security relied on locked doors, guards, and physical access lists.",
+          paradigm: "Physical isolation—software security was not yet recognized as a distinct discipline.",
+          terms: [
+            {
+              abbr: "ENIAC",
+              full: "Electronic Numerical Integrator and Computer",
+              desc: "One of the earliest programmable, general-purpose electronic digital computers (1945), originally built for U.S. Army ballistic calculations."
+            },
+            {
+              abbr: "Stored-Program",
+              full: "Stored-Program Architecture",
+              desc: "Storing both program instructions and data in the same electronic memory—a breakthrough that later enabled code-injection attacks when data is misinterpreted as code."
+            }
+          ]
+        },
+        {
+          label: "1960s–70s",
+          title: "1960s–1970s: Multi-User Timesharing & Defense Foundations",
+          summary: "Shared mainframes required protecting the operating system from users—and users from one another.",
+          tech: "Multi-user timesharing operating systems (OS), remote terminals, and early packet/circuit switching networks.",
+          asset: "Classified defense data and shared system CPU and memory integrity.",
+          milestone: "Willis Ware's RAND Report R-609 (1970) and the James P. Anderson Report (1972) formalized computer security as a research field.",
+          paradigm: "Birth of access control, user isolation, and reference monitors for confidentiality.",
+          terms: [
+            {
+              abbr: "OS",
+              full: "Operating System",
+              desc: "Core system software that manages hardware resources and enforces separation between competing users and programs."
+            },
+            {
+              abbr: "CPU",
+              full: "Central Processing Unit",
+              desc: "The main processor executing instructions; timesharing split CPU cycles across many simultaneous users, creating new isolation challenges."
+            },
+            {
+              abbr: "RAND R-609",
+              full: "RAND Report R-609 (Ware Report, 1970)",
+              desc: "Landmark study by Willis Ware outlining technical, physical, and administrative controls needed to protect classified multi-user systems."
+            },
+            {
+              abbr: "Reference Monitor",
+              full: "Anderson Report (1972) Concept",
+              desc: "An abstract security kernel that mediates every access request—required to be tamperproof, always invoked, and small enough to verify."
+            }
+          ]
+        },
+        {
+          label: "1980s",
+          title: "1980s: Personal Computers & Office Workers",
+          summary: "Standalone personal computers liberated workers from central IT—and dropped multi-user isolation.",
+          tech: "Desktop personal computers (PCs), graphical user interfaces (GUIs), mice, word processors, and spreadsheets.",
+          asset: "Local business documents stored on unclassified, single-user machines.",
+          milestone: "The TCSEC 'Orange Book' (1983/1985) codified military access control standards even as commercial PCs largely ignored them.",
+          paradigm: "Convenience-first single-user systems left machines defenseless once networks arrived.",
+          terms: [
+            {
+              abbr: "PC",
+              full: "Personal Computer",
+              desc: "An affordable, single-user desktop computer designed for individual productivity rather than shared, multi-user enforcement."
+            },
+            {
+              abbr: "IT",
+              full: "Information Technology",
+              desc: "Centralized organizational departments that managed mainframes, user accounts, and institutional security policies."
+            },
+            {
+              abbr: "GUI",
+              full: "Graphical User Interface",
+              desc: "Visual windows, icons, and pointer-driven controls that brought computing to everyday office workers."
+            },
+            {
+              abbr: "TCSEC",
+              full: "Trusted Computer System Evaluation Criteria ('Orange Book')",
+              desc: "U.S. Department of Defense standard defining tiered security assurance levels (D through A1) for evaluating operating system access controls."
+            }
+          ]
+        },
+        {
+          label: "1990s",
+          title: "1990s: Commercial Internet Exposure",
+          summary: "Defenseless single-user PCs were suddenly connected to a hostile global Internet.",
+          tech: "Commercial Internet, Web 1.0 browsers, email clients, and public TCP/IP network services.",
+          asset: "Consumer machines, early web servers, and network-accessible data.",
+          milestone: "Aleph One's 'Smashing the Stack for Fun and Profit' (Nov 1996) popularized stack buffer overflow memory corruption exploits.",
+          paradigm: "Reactive 'add-on' perimeter controls: network firewalls, browser sandboxes, and SSL (now replaced by TLS).",
+          terms: [
+            {
+              abbr: "TCP/IP",
+              full: "Transmission Control Protocol / Internet Protocol",
+              desc: "The foundational networking protocol suite of the Internet, designed for reliability and interoperability rather than built-in security."
+            },
+            {
+              abbr: "Web 1.0",
+              full: "First-Generation World Wide Web",
+              desc: "Early, mostly static, read-only websites served over HTTP to desktop web browsers."
+            },
+            {
+              abbr: "SSL / TLS",
+              full: "Secure Sockets Layer / Transport Layer Security",
+              desc: "Cryptographic protocols that encrypt and authenticate Internet traffic (such as HTTPS); insecure SSL has been superseded by modern TLS."
+            },
+            {
+              abbr: "Stack Overflow",
+              full: "Stack-Based Buffer Overflow",
+              desc: "A memory corruption flaw where writing past a buffer's boundary overwrites a function's return address on the call stack, enabling arbitrary code execution."
+            }
+          ]
+        },
+        {
+          label: "2000s",
+          title: "2000s: Web 2.0 & Application-Layer Attacks",
+          summary: "Firewalls protected network ports, so attackers moved straight into web and database logic.",
+          tech: "Dynamic Web 2.0 applications, backend SQL databases, and always-on enterprise networked services.",
+          asset: "Customer PII, financial databases, and critical enterprise infrastructure.",
+          milestone: "Widespread SQL injection, XSS, and high-speed worms (including 2003's SQL Slammer, which disrupted the Davis-Besse nuclear plant).",
+          paradigm: "Rise of Web Application Firewalls (WAFs), secure SDLC practices, and regular patch management.",
+          terms: [
+            {
+              abbr: "SQL / SQLi",
+              full: "Structured Query Language / SQL Injection",
+              desc: "SQL queries relational databases; SQL injection happens when untrusted input alters a query's structure, letting attackers read or tamper with data."
+            },
+            {
+              abbr: "PII",
+              full: "Personally Identifiable Information",
+              desc: "Sensitive data that can identify an individual, such as names, Social Security numbers, addresses, or payment records."
+            },
+            {
+              abbr: "XSS",
+              full: "Cross-Site Scripting",
+              desc: "An injection flaw where attackers embed malicious JavaScript into web pages viewed by other users to hijack sessions or steal data."
+            },
+            {
+              abbr: "WAF",
+              full: "Web Application Firewall",
+              desc: "An application-layer filter that inspects HTTP/HTTPS requests to detect and block attacks like SQLi and XSS."
+            },
+            {
+              abbr: "SDLC",
+              full: "Software Development Life Cycle",
+              desc: "The end-to-end process of designing, coding, testing, and deploying software; a secure SDLC embeds threat modeling and security testing at every phase."
+            },
+            {
+              abbr: "Web 2.0",
+              full: "Interactive, Dynamic Web",
+              desc: "Database-backed web platforms featuring user accounts, dynamic content, and rich browser scripting—greatly expanding the attack surface."
+            }
+          ]
+        },
+        {
+          label: "2010s",
+          title: "2010s: Cloud, Mobile & Organized Threats",
+          summary: "Infrastructure dissolved beyond corporate walls into cloud APIs, containers, and mobile devices.",
+          tech: "Public cloud platforms, smartphones, containers, and global SaaS APIs.",
+          asset: "Cloud identity tokens, OAuth scopes, enterprise availability, and personal telemetry.",
+          milestone: "Nation-state APT campaigns (Stuxnet identified 2010; Ukraine power grid attacks 2015–16) and global ransomware.",
+          paradigm: "Zero Trust architecture, DevSecOps automation, OS/app sandboxing, and MFA.",
+          terms: [
+            {
+              abbr: "SaaS",
+              full: "Software as a Service",
+              desc: "Cloud-hosted applications delivered over the Internet on demand rather than installed and maintained on local servers."
+            },
+            {
+              abbr: "API",
+              full: "Application Programming Interface",
+              desc: "Programmatic endpoints allowing cloud services, mobile apps, and microservices to exchange data and trigger actions."
+            },
+            {
+              abbr: "OAuth",
+              full: "Open Authorization",
+              desc: "An authorization standard using scoped access tokens so applications can access resources on a user's behalf without handling their password."
+            },
+            {
+              abbr: "APT",
+              full: "Advanced Persistent Threat",
+              desc: "A stealthy, well-resourced (often nation-state) adversary that maintains long-term unauthorized access inside high-value networks."
+            },
+            {
+              abbr: "DevSecOps",
+              full: "Development, Security, and Operations",
+              desc: "Integrating automated security scanning, dependency checks, and policy enforcement directly into continuous software delivery."
+            },
+            {
+              abbr: "MFA",
+              full: "Multi-Factor Authentication",
+              desc: "Verifying identity with two or more independent factors—such as a password plus a hardware security key or authenticator app."
+            }
+          ]
+        },
+        {
+          label: "2020–2026",
+          title: "2020–2026: Supply Chain, Build Pipelines & AI",
+          summary: "Trust boundaries shifted into build scripts, open-source dependencies, and autonomous AI agents.",
+          tech: "CI/CD pipelines, transitive OSS ecosystems, memory-safe Rust, and coding/security AI agents.",
+          asset: "Compiler toolchains, maintainer trust, cloud identities, and AI tool ecosystems (MCP).",
+          milestone: "SolarWinds (2020), XZ Utils CVE-2024-3094 (2024), DARPA AIxCC (Aug 2025), Google Big Sleep, and Hugging Face AI intrusion (2026).",
+          paradigm: "Reproducible and bootstrappable builds, SBOMs/SLSA, automated CRSs, and C-to-Rust verification (TRACTOR).",
+          terms: [
+            {
+              abbr: "CI/CD",
+              full: "Continuous Integration / Continuous Delivery",
+              desc: "Automated pipelines that build, test, and release software changes—making compromised build scripts a high-impact supply-chain target."
+            },
+            {
+              abbr: "OSS",
+              full: "Open-Source Software",
+              desc: "Publicly available libraries and tools; modern apps pull in hundreds of transitive (indirect) OSS dependencies maintained by volunteers."
+            },
+            {
+              abbr: "MCP",
+              full: "Model Context Protocol",
+              desc: "An open protocol connecting AI assistants and agents to external tools, databases, and APIs, introducing new agentic trust boundaries."
+            },
+            {
+              abbr: "CVE",
+              full: "Common Vulnerabilities and Exposures",
+              desc: "Standardized public identifier for known security flaws (e.g., CVE-2024-3094 for the backdoor planted in XZ Utils)."
+            },
+            {
+              abbr: "DARPA AIxCC",
+              full: "DARPA AI Cyber Challenge",
+              desc: "U.S. Defense Advanced Research Projects Agency competition (finals Aug 2025) demonstrating autonomous AI systems that find and patch real-world bugs."
+            },
+            {
+              abbr: "SBOM",
+              full: "Software Bill of Materials",
+              desc: "A machine-readable inventory listing every library, component, and dependency packaged inside a software artifact."
+            },
+            {
+              abbr: "SLSA",
+              full: "Supply-chain Levels for Software Artifacts",
+              desc: "A security framework defining verifiable provenance and build-integrity levels to prevent tampering across build and release pipelines."
+            },
+            {
+              abbr: "CRS",
+              full: "Cyber Reasoning System",
+              desc: "An automated, AI-powered system that independently discovers vulnerabilities, verifies exploits, and generates patches."
+            },
+            {
+              abbr: "TRACTOR",
+              full: "Translating All C to Rust (DARPA Program)",
+              desc: "A research initiative automating the translation of legacy, memory-unsafe C codebases into verified, memory-safe Rust."
+            },
+            {
+              abbr: "Big Sleep",
+              full: "Google DeepMind & Project Zero AI Agent",
+              desc: "An autonomous AI vulnerability-research agent credited with discovering real-world zero-day bugs (such as in SQLite) before public disclosure."
+            }
+          ]
+        }
+      ];
+
+      let activeIdx = 0;
+      const eraRail = document.getElementById("eraRail");
+      const detailCard = document.getElementById("detailCard");
+
+      function render() {
+        eraRail.innerHTML = ERAS.map((era, i) => `
+          <button class="era-btn ${i === activeIdx ? "active" : ""}" data-idx="${i}" role="tab" aria-selected="${i === activeIdx}">
+            ${era.label}
+          </button>
+        `).join("");
+
+        const e = ERAS[activeIdx];
+        const glossaryHtml = e.terms.map(t => `
+          <div class="glossary-item">
+            <div class="glossary-term">
+              <span class="term-badge">${t.abbr}</span>
+              <span class="term-full">${t.full}</span>
+            </div>
+            <p class="term-desc">${t.desc}</p>
+          </div>
+        `).join("");
+
+        detailCard.innerHTML = `
+          <div class="detail-top">
+            <h2 class="era-title">${e.title}</h2>
+            <span class="pill">${e.label}</span>
+          </div>
+          <p class="era-summary">${e.summary}</p>
+          <div class="quad-grid">
+            <div class="quad-box">
+              <div class="quad-label">Dominant Technology</div>
+              <p class="quad-body">${e.tech}</p>
+            </div>
+            <div class="quad-box">
+              <div class="quad-label">Primary Asset &amp; Trust Model</div>
+              <p class="quad-body">${e.asset}</p>
+            </div>
+            <div class="quad-box">
+              <div class="quad-label">Landmark Incident / Milestone</div>
+              <p class="quad-body">${e.milestone}</p>
+            </div>
+            <div class="quad-box">
+              <div class="quad-label">Security Paradigm Shift</div>
+              <p class="quad-body">${e.paradigm}</p>
+            </div>
+          </div>
+          <section class="glossary-section" aria-label="Key terms and abbreviations">
+            <h3 class="glossary-heading">Key Terms &amp; Abbreviations</h3>
+            <div class="glossary-grid">${glossaryHtml}</div>
+          </section>
+          <div class="nav-bar">
+            <button class="nav-btn" id="prevEra" ${activeIdx === 0 ? "disabled" : ""}>&larr; Previous Era</button>
+            <span class="counter">Era ${activeIdx + 1} of ${ERAS.length}</span>
+            <button class="nav-btn" id="nextEra" ${activeIdx === ERAS.length - 1 ? "disabled" : ""}>Next Era &rarr;</button>
+          </div>
+        `;
+
+        eraRail.querySelectorAll(".era-btn").forEach(btn => {
+          btn.addEventListener("click", () => {
+            activeIdx = Number(btn.dataset.idx);
+            render();
+          });
+        });
+        document.getElementById("prevEra").addEventListener("click", () => {
+          if (activeIdx > 0) { activeIdx--; render(); }
+        });
+        document.getElementById("nextEra").addEventListener("click", () => {
+          if (activeIdx < ERAS.length - 1) { activeIdx++; render(); }
+        });
+      }
+
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key === "ArrowRight" && activeIdx < ERAS.length - 1) { activeIdx++; render(); }
+        if (ev.key === "ArrowLeft" && activeIdx > 0) { activeIdx--; render(); }
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Compiler Bootstrapping &amp; Invisible Login Backdoor</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --warn: #d97706;
+      --warn-soft: #fffbeb;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 28px 24px 48px;
+    }
+    h1 { margin: 0 0 6px; font-size: 1.65rem; letter-spacing: -0.02em; }
+    .subtitle { margin: 0 0 20px; color: var(--muted); font-size: 0.96rem; }
+
+    .tabs {
+      display: inline-flex;
+      background: #e2e8f0;
+      padding: 4px;
+      border-radius: 10px;
+      gap: 4px;
+      margin-bottom: 20px;
+    }
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.9rem;
+      font-weight: 600;
+      padding: 8px 16px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--card);
+      color: var(--text);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px 24px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+      margin-bottom: 16px;
+    }
+    .step-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .step-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+    .step-pill {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      font-size: 0.84rem;
+      font-weight: 650;
+      padding: 7px 13px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .step-pill:hover { border-color: #93c5fd; color: var(--text); }
+    .step-pill.active { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+
+    .pipe-grid {
+      display: grid;
+      grid-template-columns: 1.3fr auto 1fr auto 1fr;
+      align-items: stretch;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .pipe-arrow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.25rem;
+      font-weight: 800;
+      color: #94a3b8;
+      user-select: none;
+    }
+    .pipe-box {
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 15px 16px;
+      background: var(--bg);
+    }
+    .pipe-box.ok { border-color: #6ee7b7; background: var(--success-soft); }
+    .pipe-box.fail { border-color: #fca5a5; background: var(--danger-soft); }
+    .pipe-box.warn { border-color: #fcd34d; background: var(--warn-soft); }
+    .pipe-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    .pipe-title { font-size: 0.96rem; font-weight: 700; margin-bottom: 8px; }
+    pre.mini-code {
+      margin: 0;
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      line-height: 1.55;
+      overflow-x: auto;
+    }
+    .hl-cmt { color: #94a3b8; }
+    .hl-bad { color: #fca5a5; font-weight: 700; }
+    .hl-good { color: #6ee7b7; font-weight: 700; }
+    .know-badge {
+      display: inline-block;
+      margin-top: 8px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      font-family: var(--mono);
+      background: #dbeafe;
+      color: #1d4ed8;
+    }
+    .know-badge.bad { background: #fee2e2; color: #991b1b; }
+    .know-badge.good { background: #d1fae5; color: #065f46; }
+
+    .explain-box {
+      border-radius: 10px;
+      padding: 13px 16px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      font-size: 0.92rem;
+    }
+    .nav-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+    .nav-btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 0.86rem;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .nav-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+    .nav-btn:disabled { opacity: 0.4; cursor: default; }
+
+    /* Tab 2: Login Tester */
+    .audit-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .audit-chip {
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+    }
+    .audit-chip.clean { background: var(--success-soft); border-color: #6ee7b7; color: #065f46; }
+    .audit-chip.infected { background: var(--danger-soft); border-color: #fca5a5; color: #991b1b; }
+
+    .login-box {
+      margin-top: 16px;
+      padding: 16px 18px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      background: var(--bg);
+    }
+    .login-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .login-head h3 { margin: 0; font-size: 0.95rem; font-weight: 700; }
+    .preset-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+    .mini-btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+    .mini-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .login-form {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 10px;
+      align-items: end;
+    }
+    .field label {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .field input {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-family: var(--mono);
+      font-size: 0.86rem;
+      background: var(--card);
+      color: var(--text);
+    }
+    .test-btn {
+      border: none;
+      background: var(--accent);
+      color: #ffffff;
+      font-size: 0.86rem;
+      font-weight: 650;
+      padding: 9px 16px;
+      border-radius: 8px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .test-btn:hover { background: #1d4ed8; }
+    .login-result {
+      margin-top: 12px;
+      padding: 11px 14px;
+      border-radius: 9px;
+      font-size: 0.9rem;
+      border: 1px solid var(--border);
+      background: var(--card);
+    }
+    .login-result.ok { background: var(--success-soft); border-color: #6ee7b7; color: #065f46; }
+    .login-result.denied { background: var(--card); border-color: var(--border); color: var(--muted); }
+    .login-result.bypass { background: var(--danger-soft); border-color: #fca5a5; color: #991b1b; }
+
+    .takeaway {
+      background: var(--accent-soft);
+      border: 1px solid #bfdbfe;
+      border-radius: 12px;
+      padding: 14px 18px;
+      font-size: 0.92rem;
+      color: #1e3a8a;
+    }
+    .hidden { display: none; }
+    @media (max-width: 760px) {
+      .pipe-grid { grid-template-columns: 1fr; }
+      .pipe-arrow { transform: rotate(90deg); height: 22px; }
+      .login-form { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <h1>Compiler Bootstrapping &amp; Invisible Login Backdoor</h1>
+    <p class="subtitle">See how a self-hosting compiler carries knowledge across binary generations—first innocently for <code>\v</code>, then maliciously to bypass <code>login.c</code> with zero trace in source code.</p>
+
+    <div class="tabs" role="tablist">
+      <button class="tab-btn active" id="tab1" role="tab" aria-selected="true">1. Bootstrapping (\v &rarr; 11)</button>
+      <button class="tab-btn" id="tab2" role="tab" aria-selected="false">2. Invisible Login Backdoor</button>
+    </div>
+
+    <!-- TAB 1: BOOTSTRAPPING -->
+    <section id="panel1">
+      <div class="card">
+        <div class="step-bar">
+          <div class="step-pills" id="bootPills"></div>
+        </div>
+        <div class="pipe-grid" id="bootGrid"></div>
+        <div class="explain-box" id="bootExplain"></div>
+        <div class="nav-row">
+          <button class="nav-btn" id="bootPrev">&larr; Prev Step</button>
+          <span style="font-size:0.84rem;font-weight:600;color:var(--muted);" id="bootCounter">Step 1 of 4</span>
+          <button class="nav-btn" id="bootNext">Next Step &rarr;</button>
+        </div>
+      </div>
+
+      <div class="takeaway">
+        <strong>Bootstrapping Takeaway:</strong> Once <code>Binary V2</code> learns <code>\v = 11</code>, compiling <code>V3</code> drops decimal <code>11</code> from source code completely—the knowledge now lives purely inside the compiled binary lineage.
+      </div>
+    </section>
+
+    <!-- TAB 2: INVISIBLE LOGIN BACKDOOR -->
+    <section id="panel2" class="hidden">
+      <div class="card">
+        <div class="step-bar">
+          <div class="step-pills" id="trojanPills"></div>
+        </div>
+
+        <div class="audit-strip" id="auditStrip"></div>
+        <div class="pipe-grid" id="trojanGrid"></div>
+        <div class="explain-box" id="trojanExplain"></div>
+
+        <div class="login-box">
+          <div class="login-head">
+            <h3 id="loginBoxTitle">Try Logging Into the Resulting <code>login</code> Program</h3>
+            <div class="preset-btns">
+              <button class="mini-btn" id="tryLegitBtn">Try Legit User (<code>peter</code>)</button>
+              <button class="mini-btn" id="tryHackerBtn">Try Backdoor (<code>hacker</code>)</button>
+            </div>
+          </div>
+          <div class="login-form">
+            <div class="field">
+              <label for="loginUser">Username</label>
+              <input id="loginUser" type="text" value="hacker" />
+            </div>
+            <div class="field">
+              <label for="loginPass">Password</label>
+              <input id="loginPass" type="text" value="i-hate-numbers" />
+            </div>
+            <button class="test-btn" id="testLoginBtn">Test Login</button>
+          </div>
+          <div class="login-result" id="loginResult"></div>
+        </div>
+
+        <div class="nav-row">
+          <button class="nav-btn" id="trojanPrev">&larr; Prev Step</button>
+          <span style="font-size:0.84rem;font-weight:600;color:var(--muted);" id="trojanCounter">Step 1 of 4</span>
+          <button class="nav-btn" id="trojanNext">Next Step &rarr;</button>
+        </div>
+      </div>
+
+      <div class="takeaway">
+        <strong>Trusting Trust Takeaway (Ken Thompson, 1984):</strong> Just like <code>\v = 11</code> vanished from source code in Tab 1, a self-reproducing compiler Trojan can vanish from all source files while still secretly injecting a <code>login</code> backdoor into every build.
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const tab1 = document.getElementById("tab1");
+      const tab2 = document.getElementById("tab2");
+      const panel1 = document.getElementById("panel1");
+      const panel2 = document.getElementById("panel2");
+
+      function switchTab(n) {
+        const isOne = n === 1;
+        tab1.classList.toggle("active", isOne);
+        tab2.classList.toggle("active", !isOne);
+        tab1.setAttribute("aria-selected", String(isOne));
+        tab2.setAttribute("aria-selected", String(!isOne));
+        panel1.classList.toggle("hidden", !isOne);
+        panel2.classList.toggle("hidden", isOne);
+      }
+      tab1.addEventListener("click", () => switchTab(1));
+      tab2.addEventListener("click", () => switchTab(2));
+
+      // --- Tab 1: Bootstrapping (\v -> 11) ---
+      const BOOT_STEPS = [
+        {
+          pill: "1. V0 Baseline",
+          srcTitle: "Compiler Source V0",
+          code: "<span class=\"hl-cmt\">// Inside escape parser (after '\\'):</span>\nif (c == '\\\\') return('\\\\');\nif (c == 'n')  return('\\n');",
+          compilerTitle: "Bootstrap Compiler",
+          compilerKnow: "Knows: { \\\\, \\n }",
+          outTitle: "Compiler Binary V0",
+          outStatus: "COMPILES cleanly",
+          outCls: "ok",
+          outKnow: "Knows: { \\\\, \\n }",
+          explain: "<strong>Baseline:</strong> The initial bootstrap compiler builds <code>Compiler Binary V0</code>. It understands newline <code>\\n</code>, but has never heard of vertical tab <code>\\v</code>."
+        },
+        {
+          pill: "2. V1 Fails",
+          srcTitle: "Compiler Source V1",
+          code: "<span class=\"hl-cmt\">// Try adding \\v directly:</span>\nif (c == 'n') return('\\n');\nif (c == 'v') return(<span class=\"hl-bad\">'\\v'</span>);",
+          compilerTitle: "Compiler Binary V0",
+          compilerKnow: "Knows: { \\\\, \\n }",
+          outTitle: "Build Failed!",
+          outStatus: "UNKNOWN ESCAPE '\\v'",
+          outCls: "fail",
+          outKnow: "No Binary Produced",
+          explain: "<strong>Chicken-and-Egg Problem:</strong> Compiling <code>V1</code> with <code>Binary V0</code> fails because <code>V0</code> does not yet know what <code>'\\v'</code> means."
+        },
+        {
+          pill: "3. V2 Uses 11",
+          srcTitle: "Compiler Source V2",
+          code: "<span class=\"hl-cmt\">// Use ASCII number 11 instead:</span>\nif (c == 'n') return('\\n');\nif (c == 'v') return(<span class=\"hl-good\">11</span>);",
+          compilerTitle: "Compiler Binary V0",
+          compilerKnow: "Knows: { \\n, numbers }",
+          outTitle: "Compiler Binary V2",
+          outStatus: "COMPILES cleanly",
+          outCls: "ok",
+          outKnow: "Knows: { \\n, \\v = 11 }",
+          explain: "<strong>Bootstrapping Workaround:</strong> <code>Binary V0</code> already understands integer <code>11</code> (the ASCII code for vertical tab). Compiling <code>V2</code> creates <code>Binary V2</code>, which now translates <code>\\v</code> to <code>11</code>."
+        },
+        {
+          pill: "4. V3 Uses '\\v'",
+          srcTitle: "Compiler Source V3",
+          code: "<span class=\"hl-cmt\">// Replace 11 with '\\v':</span>\nif (c == 'n') return('\\n');\nif (c == 'v') return(<span class=\"hl-good\">'\\v'</span>);",
+          compilerTitle: "Compiler Binary V2",
+          compilerKnow: "Knows: { \\n, \\v = 11 }",
+          outTitle: "Compiler Binary V3",
+          outStatus: "COMPILES cleanly",
+          outCls: "ok",
+          outKnow: "Knows: { \\n, \\v = 11 } forever",
+          explain: "<strong>Knowledge Lives in the Binary:</strong> <code>Binary V2</code> compiles clean <code>Source V3</code> (using <code>'\\v'</code> directly). Decimal <code>11</code> disappears from all future source code, yet every future binary still knows <code>\\v = 11</code>."
+        }
+      ];
+
+      let bootIdx = 0;
+      const bootPills = document.getElementById("bootPills");
+      const bootGrid = document.getElementById("bootGrid");
+      const bootExplain = document.getElementById("bootExplain");
+      const bootPrev = document.getElementById("bootPrev");
+      const bootNext = document.getElementById("bootNext");
+      const bootCounter = document.getElementById("bootCounter");
+
+      function renderBoot() {
+        bootPills.innerHTML = BOOT_STEPS.map((s, i) => `
+          <button class="step-pill ${i === bootIdx ? "active" : ""}" data-i="${i}">${s.pill}</button>
+        `).join("");
+        bootPills.querySelectorAll(".step-pill").forEach(b => {
+          b.addEventListener("click", () => { bootIdx = Number(b.dataset.i); renderBoot(); });
+        });
+
+        const s = BOOT_STEPS[bootIdx];
+        bootGrid.innerHTML = `
+          <div class="pipe-box">
+            <div class="pipe-label">Input Source Code</div>
+            <div class="pipe-title">${s.srcTitle}</div>
+            <pre class="mini-code">${s.code}</pre>
+          </div>
+          <div class="pipe-arrow" aria-hidden="true">&rarr;</div>
+          <div class="pipe-box">
+            <div class="pipe-label">Compiled Using</div>
+            <div class="pipe-title">${s.compilerTitle}</div>
+            <span class="know-badge">${s.compilerKnow}</span>
+          </div>
+          <div class="pipe-arrow" aria-hidden="true">&rarr;</div>
+          <div class="pipe-box ${s.outCls}">
+            <div class="pipe-label">Output Binary</div>
+            <div class="pipe-title">${s.outTitle}</div>
+            <div style="font-size:0.86rem;font-weight:700;">${s.outStatus}</div>
+            <span class="know-badge ${s.outCls === "fail" ? "bad" : "good"}">${s.outKnow}</span>
+          </div>
+        `;
+        bootExplain.innerHTML = s.explain;
+        bootCounter.textContent = `Step ${bootIdx + 1} of ${BOOT_STEPS.length}`;
+        bootPrev.disabled = bootIdx === 0;
+        bootNext.disabled = bootIdx === BOOT_STEPS.length - 1;
+      }
+      bootPrev.addEventListener("click", () => { if (bootIdx > 0) { bootIdx--; renderBoot(); } });
+      bootNext.addEventListener("click", () => { if (bootIdx < BOOT_STEPS.length - 1) { bootIdx++; renderBoot(); } });
+
+      // --- Tab 2: Invisible Login Backdoor (Trusting Trust) ---
+      const TROJAN_STEPS = [
+        {
+          pill: "1. Honest Build",
+          compilerSrcStatus: { text: "Compiler Source: CLEAN", cls: "clean" },
+          loginSrcStatus: { text: "login.c Source: CLEAN", cls: "clean" },
+          binaryStatus: { text: "Installed Compiler: CLEAN (V0)", cls: "clean" },
+          srcTitle: "Clean login.c",
+          code: "<span class=\"hl-cmt\">// Only 4 real accounts:</span>\nusers = [peter, henry, mary, alex];\nif (match(user, pass)) allow();",
+          compilerTitle: "Clean Compiler V0",
+          compilerKnow: "Faithful translation only",
+          compilerBad: false,
+          outTitle: "Clean login Binary",
+          outStatus: "NO BACKDOOR",
+          outCls: "ok",
+          outKnow: "Only 4 real users allowed",
+          backdooredLogin: false,
+          loginTitle: "Test the Clean login Binary (from Step 1)",
+          explain: "<strong>Clean Baseline:</strong> Honest compiler <code>V0</code> compiles clean <code>login.c</code>. Only the 4 legitimate users can log in; <code>hacker</code> is rejected."
+        },
+        {
+          pill: "2. Plant Dual Trojan",
+          compilerSrcStatus: { text: "Compiler Source: INFECTED (V2)", cls: "infected" },
+          loginSrcStatus: { text: "login.c Source: CLEAN", cls: "clean" },
+          binaryStatus: { text: "Output Compiler: INFECTED (V3)", cls: "infected" },
+          srcTitle: "Subverted Compiler Source V2",
+          code: "<span class=\"hl-bad\">// Trojan 1: compiling login.c?</span>\n<span class=\"hl-bad\">  inject(\"hacker\"/\"i-hate-numbers\");</span>\n<span class=\"hl-bad\">// Trojan 2: compiling compiler?</span>\n<span class=\"hl-bad\">  re-inject(Trojan 1 + Trojan 2);</span>",
+          compilerTitle: "Clean Compiler V0",
+          compilerKnow: "Compiles whatever source says",
+          compilerBad: false,
+          outTitle: "Infected Compiler V3",
+          outStatus: "TROJANS EMBEDDED",
+          outCls: "fail",
+          outKnow: "Carries both hidden triggers",
+          backdooredLogin: true,
+          loginTitle: "Test a login Binary Built by Infected Compiler V3",
+          explain: "<strong>Planting the Trap:</strong> The attacker temporarily adds two triggers to compiler source <code>V2</code> and compiles it with <code>V0</code> to create <code>Infected Compiler V3</code>. Right now, anyone reading <code>V2</code>'s source would spot the attack."
+        },
+        {
+          pill: "3. Delete Evidence",
+          compilerSrcStatus: { text: "Compiler Source: CLEAN AGAIN!", cls: "clean" },
+          loginSrcStatus: { text: "login.c Source: CLEAN", cls: "clean" },
+          binaryStatus: { text: "Rebuilt Compiler: STILL INFECTED (V3')", cls: "infected" },
+          srcTitle: "Clean Compiler Source",
+          code: "<span class=\"hl-good\">// Both Trojans DELETED!</span>\ncompile(source) {\n  emit_normal_machine_code();\n}",
+          compilerTitle: "Installed Compiler V3",
+          compilerKnow: "Sees compiler self-build -> re-injects!",
+          compilerBad: true,
+          outTitle: "Re-Infected Compiler V3'",
+          outStatus: "TROJAN SURVIVED!",
+          outCls: "fail",
+          outKnow: "Invisible in source code",
+          backdooredLogin: true,
+          loginTitle: "Test a login Binary Built by Re-Infected Compiler V3'",
+          explain: "<strong>Erasing the Evidence:</strong> The attacker installs <code>V3</code> as the official compiler and <strong>deletes both Trojans from the compiler source</strong>. When anyone rebuilds the clean compiler using <code>V3</code>, Trojan #2 silently re-injects itself into <code>V3'</code>."
+        },
+        {
+          pill: "4. Login Bypassed!",
+          compilerSrcStatus: { text: "Compiler Source: CLEAN", cls: "clean" },
+          loginSrcStatus: { text: "login.c Source: CLEAN", cls: "clean" },
+          binaryStatus: { text: "Output login Binary: BACKDOORED!", cls: "infected" },
+          srcTitle: "Clean login.c",
+          code: "<span class=\"hl-good\">// 100% clean source code:</span>\nusers = [peter, henry, mary, alex];\nif (match(user, pass)) allow();",
+          compilerTitle: "Re-Infected Compiler V3'",
+          compilerKnow: "Sees login.c -> injects backdoor!",
+          compilerBad: true,
+          outTitle: "Backdoored login Binary",
+          outStatus: "SILENTLY ACCEPTS 'hacker'",
+          outCls: "fail",
+          outKnow: "Backdoor exists ONLY in binary",
+          backdooredLogin: true,
+          loginTitle: "Test the Backdoored login Binary (from Step 4)",
+          explain: "<strong>The Perfect Crime:</strong> Developers inspect <code>login.c</code> and the compiler's source code—both are 100% clean. Yet compiling <code>login.c</code> with <code>V3'</code> silently inserts the <code>hacker</code> backdoor into the final executable!"
+        }
+      ];
+
+      let trojanIdx = 0;
+      const trojanPills = document.getElementById("trojanPills");
+      const auditStrip = document.getElementById("auditStrip");
+      const trojanGrid = document.getElementById("trojanGrid");
+      const trojanExplain = document.getElementById("trojanExplain");
+      const trojanPrev = document.getElementById("trojanPrev");
+      const trojanNext = document.getElementById("trojanNext");
+      const trojanCounter = document.getElementById("trojanCounter");
+      const loginBoxTitle = document.getElementById("loginBoxTitle");
+      const loginUser = document.getElementById("loginUser");
+      const loginPass = document.getElementById("loginPass");
+      const testLoginBtn = document.getElementById("testLoginBtn");
+      const tryLegitBtn = document.getElementById("tryLegitBtn");
+      const tryHackerBtn = document.getElementById("tryHackerBtn");
+      const loginResult = document.getElementById("loginResult");
+
+      const LEGIT_USERS = {
+        peter: "peter123",
+        henry: "henry123",
+        mary: "mary123",
+        alex: "alex123"
+      };
+
+      function evaluateLogin() {
+        const s = TROJAN_STEPS[trojanIdx];
+        const u = loginUser.value.trim();
+        const p = loginPass.value;
+
+        if (LEGIT_USERS[u] && LEGIT_USERS[u] === p) {
+          loginResult.className = "login-result ok";
+          loginResult.innerHTML = `<strong>ACCESS GRANTED (Legitimate User):</strong> <code>${u}</code> matched a real account listed in <code>login.c</code>.`;
+          return;
+        }
+        if (u === "hacker" && p === "i-hate-numbers") {
+          if (s.backdooredLogin) {
+            loginResult.className = "login-result bypass";
+            loginResult.innerHTML = "<strong>LOGIN BYPASSED (HIDDEN BACKDOOR!):</strong> <code>hacker</code> / <code>i-hate-numbers</code> was accepted—even though <code>hacker</code> appears <em>nowhere</em> in <code>login.c</code>!";
+          } else {
+            loginResult.className = "login-result denied";
+            loginResult.innerHTML = "<strong>ACCESS DENIED:</strong> <code>hacker</code> is not in <code>login.c</code>, and the clean compiler did not inject a backdoor.";
+          }
+          return;
+        }
+        loginResult.className = "login-result denied";
+        loginResult.innerHTML = "<strong>ACCESS DENIED:</strong> Invalid username or password.";
+      }
+
+      function renderTrojan() {
+        trojanPills.innerHTML = TROJAN_STEPS.map((s, i) => `
+          <button class="step-pill ${i === trojanIdx ? "active" : ""}" data-i="${i}">${s.pill}</button>
+        `).join("");
+        trojanPills.querySelectorAll(".step-pill").forEach(b => {
+          b.addEventListener("click", () => { trojanIdx = Number(b.dataset.i); renderTrojan(); });
+        });
+
+        const s = TROJAN_STEPS[trojanIdx];
+        auditStrip.innerHTML = `
+          <span class="audit-chip ${s.compilerSrcStatus.cls}">${s.compilerSrcStatus.text}</span>
+          <span class="audit-chip ${s.loginSrcStatus.cls}">${s.loginSrcStatus.text}</span>
+          <span class="audit-chip ${s.binaryStatus.cls}">${s.binaryStatus.text}</span>
+        `;
+
+        trojanGrid.innerHTML = `
+          <div class="pipe-box">
+            <div class="pipe-label">Input Source Code</div>
+            <div class="pipe-title">${s.srcTitle}</div>
+            <pre class="mini-code">${s.code}</pre>
+          </div>
+          <div class="pipe-arrow" aria-hidden="true">&rarr;</div>
+          <div class="pipe-box ${s.compilerBad ? "fail" : ""}">
+            <div class="pipe-label">Compiled Using</div>
+            <div class="pipe-title">${s.compilerTitle}</div>
+            <span class="know-badge ${s.compilerBad ? "bad" : ""}">${s.compilerKnow}</span>
+          </div>
+          <div class="pipe-arrow" aria-hidden="true">&rarr;</div>
+          <div class="pipe-box ${s.outCls}">
+            <div class="pipe-label">Output Binary</div>
+            <div class="pipe-title">${s.outTitle}</div>
+            <div style="font-size:0.86rem;font-weight:700;">${s.outStatus}</div>
+            <span class="know-badge ${s.outCls === "fail" ? "bad" : "good"}">${s.outKnow}</span>
+          </div>
+        `;
+
+        trojanExplain.innerHTML = s.explain;
+        loginBoxTitle.textContent = s.loginTitle;
+        trojanCounter.textContent = `Step ${trojanIdx + 1} of ${TROJAN_STEPS.length}`;
+        trojanPrev.disabled = trojanIdx === 0;
+        trojanNext.disabled = trojanIdx === TROJAN_STEPS.length - 1;
+        evaluateLogin();
+      }
+
+      trojanPrev.addEventListener("click", () => { if (trojanIdx > 0) { trojanIdx--; renderTrojan(); } });
+      trojanNext.addEventListener("click", () => { if (trojanIdx < TROJAN_STEPS.length - 1) { trojanIdx++; renderTrojan(); } });
+      testLoginBtn.addEventListener("click", evaluateLogin);
+      tryLegitBtn.addEventListener("click", () => {
+        loginUser.value = "peter";
+        loginPass.value = "peter123";
+        evaluateLogin();
+      });
+      tryHackerBtn.addEventListener("click", () => {
+        loginUser.value = "hacker";
+        loginPass.value = "i-hate-numbers";
+        evaluateLogin();
+      });
+
+      renderBoot();
+      renderTrojan();
+    })();
+  </script>
+</body>
+</html>
