@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>malloc(len + 5): Sign Extension &amp; Heap Wrap-Around</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --warn: #d97706;
+      --warn-soft: #fffbeb;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container {
+      max-width: 1520px;
+      margin: 0 auto;
+      padding: 24px 28px 44px;
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.55rem;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+    code {
+      font-family: var(--mono);
+      font-size: 0.88em;
+      background: #f1f5f9;
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    .header-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .switch {
+      display: inline-flex;
+      background: #e2e8f0;
+      padding: 4px;
+      border-radius: 10px;
+      gap: 4px;
+    }
+    .switch-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.84rem;
+      font-weight: 700;
+      padding: 7px 15px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .switch-btn.active {
+      background: var(--card);
+      color: var(--text);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+    }
+    .switch-btn.active.bug { color: var(--danger); }
+    .switch-btn.active.fix { color: var(--success); }
+    .switch-btn.active.arch { color: var(--accent); }
+
+    /* Cards */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 20px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+      margin-bottom: 16px;
+    }
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .card-title {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 700;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .badge.bug { background: var(--danger-soft); color: var(--danger); }
+    .badge.fix { background: var(--success-soft); color: var(--success); }
+    .badge.int { background: var(--accent-soft); color: var(--accent); }
+    .badge.warn { background: var(--warn-soft); color: var(--warn); }
+
+    /* Attacker Input Bar */
+    .input-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .input-label {
+      font-size: 0.76rem;
+      font-weight: 750;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+    .num-input {
+      border: 1.5px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 0.88rem;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 8px;
+      width: 145px;
+    }
+    .num-input:focus { outline: none; border-color: var(--accent); background: #fff; }
+    .chip {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      font-weight: 650;
+      padding: 5px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .chip:hover { border-color: var(--accent); color: var(--accent); }
+    .chip.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* Code + Output */
+    .top-grid {
+      display: grid;
+      grid-template-columns: 1.65fr 1fr;
+      gap: 16px;
+      align-items: stretch;
+    }
+    @media (max-width: 820px) {
+      .top-grid { grid-template-columns: 1fr; }
+    }
+    pre.code {
+      margin: 0;
+      padding: 16px 18px;
+      border-radius: 10px;
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: var(--mono);
+      font-size: 0.84rem;
+      line-height: 1.7;
+      overflow-x: auto;
+    }
+    .kw { color: #93c5fd; }
+    .ty { color: #6ee7b7; }
+    .cmt { color: #94a3b8; }
+    .hl-bug {
+      background: rgba(220, 38, 38, 0.35);
+      border-bottom: 2px solid #f87171;
+      color: #fecaca;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-weight: 700;
+    }
+    .hl-fix {
+      background: rgba(5, 150, 105, 0.35);
+      border-bottom: 2px solid #34d399;
+      color: #a7f3d0;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-weight: 700;
+    }
+
+    .result-box {
+      border-radius: 10px;
+      border: 1.5px solid var(--border);
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      text-align: center;
+      transition: all 0.2s ease;
+    }
+    .result-box.bug { background: var(--danger-soft); border-color: #fca5a5; }
+    .result-box.fix { background: var(--success-soft); border-color: #6ee7b7; }
+    .result-box.warn { background: var(--warn-soft); border-color: #fcd34d; }
+    .result-label {
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+    .result-title {
+      font-family: var(--mono);
+      font-size: 1.65rem;
+      font-weight: 800;
+      line-height: 1.2;
+      margin: 8px 0 6px;
+    }
+    .result-box.bug .result-title { color: var(--danger); }
+    .result-box.fix .result-title { color: var(--success); }
+    .result-box.warn .result-title { color: var(--warn); }
+    .result-math {
+      font-family: var(--mono);
+      font-size: 0.79rem;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.55;
+    }
+    .result-caption {
+      margin-top: 8px;
+      font-size: 0.83rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    /* Limit Banner */
+    .limits-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 820px) {
+      .limits-bar { grid-template-columns: 1fr; }
+    }
+    .limit-chip {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 12px 16px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border);
+      background: var(--bg);
+      font-size: 0.84rem;
+    }
+    .limit-chip.active-int { border-color: #93c5fd; background: var(--accent-soft); }
+    .limit-chip.active-size { border-color: #fcd34d; background: var(--warn-soft); }
+    .limit-chip-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-weight: 700;
+    }
+    .limit-bounds {
+      display: grid;
+      gap: 4px;
+      font-family: var(--mono);
+      font-size: 0.81rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .limit-bound-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .limit-bounds span { white-space: nowrap; }
+    .limit-bounds em {
+      font-style: normal;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-right: 6px;
+      display: inline-block;
+      width: 28px;
+    }
+    .hex-tag {
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      color: var(--muted);
+      background: rgba(15, 23, 42, 0.06);
+      padding: 1px 6px;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+
+    /* Step Controls */
+    .controls { display: flex; align-items: center; gap: 8px; }
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 0.8rem;
+      font-weight: 650;
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn.primary:hover:not(:disabled) { background: #1d4ed8; color: #fff; }
+
+    /* Pipeline */
+    .pipeline-wrap {
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      background: var(--bg);
+      overflow-x: auto;
+    }
+    .pipeline {
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: stretch;
+      gap: 8px;
+    }
+    .arrow {
+      display: flex;
+      align-items: center;
+      color: #94a3b8;
+      font-weight: 800;
+      font-size: 1rem;
+      user-select: none;
+      flex: 0 0 auto;
+    }
+    .node {
+      flex: 1 1 0;
+      min-width: max-content;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 13px;
+      background: var(--card);
+      transition: all 0.2s ease;
+    }
+    .node.hidden-step { opacity: 0.2; filter: grayscale(1); }
+    .node.current-step {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14);
+    }
+    .node.node-warn {
+      border-color: #fbbf24;
+      background: var(--warn-soft);
+    }
+    .node.node-over {
+      border-color: var(--danger);
+      background: var(--danger-soft);
+      box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.12);
+    }
+    .node.node-safe {
+      border-color: #6ee7b7;
+      background: var(--success-soft);
+    }
+    .node-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.74rem;
+      font-weight: 750;
+      color: var(--muted);
+      margin-bottom: 5px;
+      white-space: nowrap;
+    }
+    .t-pill {
+      font-family: var(--mono);
+      font-size: 0.69rem;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .node.node-over .t-pill { color: var(--danger); border-color: #fca5a5; background: #fff; }
+    .node.node-warn .t-pill { color: #b45309; border-color: #fcd34d; background: #fff; }
+    .node.node-safe .t-pill { color: var(--success); border-color: #6ee7b7; background: #fff; }
+    .node-code {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 5px;
+      white-space: nowrap;
+    }
+    .node-struck {
+      font-family: var(--mono);
+      font-size: 0.73rem;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+      text-decoration: line-through;
+      white-space: nowrap;
+    }
+    .node-val {
+      font-family: var(--mono);
+      font-size: 0.92rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .node.node-over .node-val { color: var(--danger); }
+    .node.node-warn .node-val { color: #b45309; }
+    .node.node-safe .node-val { color: var(--success); }
+    .node-hex {
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+      margin-top: 2px;
+      white-space: nowrap;
+    }
+    .node.node-over .node-hex { color: #991b1b; }
+    .node.node-warn .node-hex { color: #92400e; }
+    .node-note {
+      font-size: 0.74rem;
+      color: var(--muted);
+      margin-top: 5px;
+      white-space: nowrap;
+    }
+    .node.node-over .node-note { color: var(--danger); font-weight: 700; }
+    .node.node-warn .node-note { color: #92400e; font-weight: 650; }
+    .node.node-safe .node-note { color: #065f46; font-weight: 650; }
+
+    /* Diff Fix Box */
+    .diff-box {
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 0.83rem;
+    }
+    .diff-line {
+      padding: 10px 15px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .diff-line.del {
+      background: var(--danger-soft);
+      color: #991b1b;
+      border-bottom: 1px solid #fecaca;
+    }
+    .diff-line.add {
+      background: var(--success-soft);
+      color: #065f46;
+      border-bottom: 1px solid #a7f3d0;
+    }
+    .diff-line.add:last-child { border-bottom: none; }
+    .diff-why {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 0.79rem;
+      font-weight: 650;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <div class="header">
+      <div>
+        <h1>What's Wrong with <code>malloc(len + 5)</code>?</h1>
+        <p class="subtitle">
+          A negative 32-bit signed <code>int</code> sign-extends to a huge unsigned <code>size_t</code>, wraps <code>len + 5</code> to a tiny allocation, and overflows the heap.
+        </p>
+      </div>
+      <div class="header-controls">
+        <div class="switch" role="tablist">
+          <button type="button" class="switch-btn arch active" id="btn32">32-bit size_t</button>
+          <button type="button" class="switch-btn arch" id="btn64">64-bit size_t</button>
+        </div>
+        <div class="switch" role="tablist">
+          <button type="button" class="switch-btn bug active" id="btnBug">Buggy</button>
+          <button type="button" class="switch-btn fix" id="btnFix">Fixed</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 1. Input + Code + Outcome -->
+    <section class="card">
+      <div class="input-bar">
+        <span class="input-label">Network input (int):</span>
+        <input type="number" id="inputVal" class="num-input" value="100" min="-2147483648" max="2147483647" />
+        <button type="button" class="chip active" data-val="100">100 (normal)</button>
+        <button type="button" class="chip" data-val="-50">-50 (huge malloc)</button>
+        <button type="button" class="chip" data-val="-5">-5 (wraps to 0)</button>
+        <button type="button" class="chip" data-val="-1">-1 (wraps to 4)</button>
+        <button type="button" class="chip" data-val="2147483647">INT_MAX (never wraps!)</button>
+      </div>
+
+      <div class="top-grid">
+        <pre class="code" id="codeBlock"></pre>
+        <div class="result-box bug" id="resultBox">
+          <div class="result-label">Runtime Outcome</div>
+          <div class="result-title" id="resultTitle">HEAP OVERFLOW!</div>
+          <div class="result-math" id="resultMath"></div>
+          <div class="result-caption" id="resultCaption"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Type Ranges + Step-by-Step Trace -->
+    <section class="card">
+      <div class="card-head">
+        <h2 class="card-title">Step-by-Step Trace: From Signed <code>int</code> to Heap Overflow</h2>
+        <div class="controls">
+          <button type="button" class="btn" id="btnReset">Start</button>
+          <button type="button" class="btn primary" id="btnStep">Next Step &rarr;</button>
+          <button type="button" class="btn" id="btnAll">Show All</button>
+        </div>
+      </div>
+
+      <div class="limits-bar">
+        <div class="limit-chip active-int">
+          <div class="limit-chip-head">
+            <span>32-bit Signed <code>int</code> Range</span>
+            <span class="badge int">read_int_from_network()</span>
+          </div>
+          <div class="limit-bounds">
+            <div class="limit-bound-row">
+              <span><em>Min</em>-2,147,483,648</span>
+              <span class="hex-tag">0x8000_0000</span>
+            </div>
+            <div class="limit-bound-row">
+              <span><em>Max</em>+2,147,483,647</span>
+              <span class="hex-tag">0x7FFF_FFFF</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="limit-chip active-size">
+          <div class="limit-chip-head">
+            <span id="sizeTitle">64-bit Unsigned <code>size_t</code> Range</span>
+            <span class="badge warn">len, malloc(), read()</span>
+          </div>
+          <div class="limit-bounds">
+            <div class="limit-bound-row">
+              <span><em>Min</em>0</span>
+              <span class="hex-tag" id="sizeMinHex">0x0000_0000_0000_0000</span>
+            </div>
+            <div class="limit-bound-row">
+              <span><em>Max</em><span id="sizeMaxDec">18,446,744,073,709,551,615</span></span>
+              <span class="hex-tag" id="sizeMaxHex">0xFFFF_FFFF_FFFF_FFFF</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pipeline-wrap">
+        <div class="pipeline" id="pipeline"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const INT_MIN = -2147483648n;
+      const INT_MAX = 2147483647n;
+      const MAX_LEN = 65536n;
+
+      let bits = 32; // 32 or 64
+      let isFixed = false;
+      let rawInt = 100n;
+      let visibleStep = 4; // 1..4
+
+      const btn64 = document.getElementById("btn64");
+      const btn32 = document.getElementById("btn32");
+      const btnBug = document.getElementById("btnBug");
+      const btnFix = document.getElementById("btnFix");
+      const inputVal = document.getElementById("inputVal");
+      const chips = document.querySelectorAll(".chip[data-val]");
+      const codeBlock = document.getElementById("codeBlock");
+      const resultBox = document.getElementById("resultBox");
+      const resultTitle = document.getElementById("resultTitle");
+      const resultMath = document.getElementById("resultMath");
+      const resultCaption = document.getElementById("resultCaption");
+      const sizeTitle = document.getElementById("sizeTitle");
+      const sizeMinHex = document.getElementById("sizeMinHex");
+      const sizeMaxDec = document.getElementById("sizeMaxDec");
+      const sizeMaxHex = document.getElementById("sizeMaxHex");
+      const pipeline = document.getElementById("pipeline");
+      const btnReset = document.getElementById("btnReset");
+      const btnStep = document.getElementById("btnStep");
+      const btnAll = document.getElementById("btnAll");
+
+      function fmt(n) {
+        const neg = n < 0n;
+        const s = (neg ? -n : n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+        return neg ? "-" + s : s;
+      }
+
+      function toU(v, b) {
+        const mod = 1n << BigInt(b);
+        return ((v % mod) + mod) % mod;
+      }
+
+      function fmtHex(u, b) {
+        const raw = u.toString(16).toUpperCase().padStart(b / 4, "0");
+        return "0x" + raw.match(/.{1,4}/g).join("_");
+      }
+
+      function clampInt(val) {
+        if (val < INT_MIN) return INT_MIN;
+        if (val > INT_MAX) return INT_MAX;
+        return val;
+      }
+
+      function render() {
+        btn64.classList.toggle("active", bits === 64);
+        btn32.classList.toggle("active", bits === 32);
+        btnBug.classList.toggle("active", !isFixed);
+        btnFix.classList.toggle("active", isFixed);
+
+        chips.forEach((c) => {
+          c.classList.toggle("active", BigInt(c.dataset.val) === rawInt);
+        });
+
+        btnReset.disabled = visibleStep <= 1;
+        btnStep.disabled = visibleStep >= 4;
+
+        // Size_t limits
+        const sizeMax = (1n << BigInt(bits)) - 1n;
+        sizeTitle.innerHTML = `${bits}-bit Unsigned <code>size_t</code> Range`;
+        sizeMinHex.textContent = fmtHex(0n, bits);
+        sizeMaxDec.textContent = fmt(sizeMax);
+        sizeMaxHex.textContent = fmtHex(sizeMax, bits);
+
+        // Compute values
+        const intU32 = toU(rawInt, 32);
+        const isNegative = rawInt < 0n;
+        const sizeLen = toU(rawInt, bits); // C sign-extends signed int to size_t!
+        const trueSum = sizeLen + 5n;
+        const wrappedSum = toU(trueSum, bits);
+        const didWrap = trueSum > sizeMax;
+        const blockedByFix = isFixed && (rawInt < 0n || rawInt > MAX_LEN);
+
+        // Code block
+        if (!isFixed) {
+          codeBlock.innerHTML = [
+            `<span class="ty">int</span> read_int_from_network(<span class="ty">void</span>); <span class="cmt">// returns ${fmt(rawInt)}</span>`,
+            ``,
+            `<span class="ty">void</span> vulnerable(<span class="ty">int</span> fd) {`,
+            `    <span class="ty">size_t</span> len = <span class="hl-bug">read_int_from_network()</span>; <span class="cmt">// sign-extends to size_t!</span>`,
+            `    <span class="ty">char</span> *buf = malloc(<span class="hl-bug">len + 5</span>);          <span class="cmt">// malloc(${fmt(wrappedSum)})</span>`,
+            `    read(fd, buf, <span class="hl-bug">len</span>);                   <span class="cmt">// copies ${fmt(sizeLen)} bytes!</span>`,
+            `}`
+          ].join("\n");
+        } else {
+          codeBlock.innerHTML = [
+            `<span class="ty">void</span> safe(<span class="ty">int</span> fd) {`,
+            `    <span class="ty">int</span> n = read_int_from_network();       <span class="cmt">// n = ${fmt(rawInt)}</span>`,
+            `    <span class="hl-fix">if (n &lt; 0 || n &gt; 65536) return;</span>       <span class="cmt">// ${blockedByFix ? "REJECTED HERE!" : "valid range"}</span>`,
+            `    <span class="ty">size_t</span> len = (<span class="ty">size_t</span>)n;`,
+            `    <span class="ty">char</span> *buf = malloc(len + 5);`,
+            `    <span class="hl-fix">if (buf == NULL) return;</span>`,
+            `    read(fd, buf, len);`,
+            `}`
+          ].join("\n");
+        }
+
+        // Outcome box
+        resultBox.classList.remove("bug", "fix", "warn");
+        if (blockedByFix) {
+          resultBox.classList.add("fix");
+          resultTitle.textContent = "BLOCKED SAFELY";
+          resultMath.innerHTML = `n = ${fmt(rawInt)} fails <code>0 &le; n &le; 65,536</code>`;
+          resultCaption.textContent = "Rejected before sign-extension or malloc().";
+        } else if (didWrap) {
+          resultBox.classList.add("bug");
+          resultTitle.textContent = "HEAP OVERFLOW!";
+          resultMath.innerHTML = `malloc(<strong>${fmt(wrappedSum)}</strong>) &lt; read(<strong>${fmt(sizeLen)}</strong>)`;
+          resultCaption.textContent = `Tiny ${fmt(wrappedSum)}-byte chunk, massive ${bits}-bit read()!`;
+        } else if (isNegative) {
+          // Negative but didn't wrap len + 5 (e.g., -100): still huge malloc (~18.4 EB) -> returns NULL -> NULL deref!
+          resultBox.classList.add("warn");
+          resultTitle.textContent = "malloc() -> NULL";
+          resultMath.innerHTML = `malloc(<strong>${fmt(wrappedSum)}</strong>) fails!`;
+          resultCaption.textContent = "Unchecked NULL pointer passed to read() (crash/DoS).";
+        } else {
+          resultBox.classList.add("fix");
+          resultTitle.textContent = "NO OVERFLOW";
+          resultMath.innerHTML = `malloc(<strong>${fmt(wrappedSum)}</strong>) &ge; read(<strong>${fmt(sizeLen)}</strong>)`;
+          resultCaption.textContent = rawInt === INT_MAX
+            ? "Even INT_MAX never overflows size_t — only negative ints do!"
+            : "Buffer is 5 bytes larger than read length.";
+        }
+
+        // 4-step pipeline
+        const steps = [
+          {
+            title: "Step 1: Network Input",
+            type: "int (32-bit)",
+            code: "read_int_from_network()",
+            val: fmt(rawInt),
+            hex: fmtHex(intU32, 32),
+            note: isNegative ? "Negative (MSB = 1)" : "Non-negative (MSB = 0)",
+            state: isNegative ? "warn" : "safe"
+          }
+        ];
+
+        if (blockedByFix) {
+          steps.push(
+            {
+              title: "Step 2: Bounds Check",
+              type: "if (n < 0 || ...)",
+              code: `${fmt(rawInt)} < 0 || > 65536`,
+              val: "return; (Stopped)",
+              hex: "No size_t conversion",
+              note: "Attack blocked immediately!",
+              state: "safe"
+            },
+            {
+              title: "Step 3: malloc(len + 5)",
+              type: "size_t",
+              code: "Not executed",
+              val: "—",
+              hex: "—",
+              note: "Skipped",
+              state: "safe"
+            },
+            {
+              title: "Step 4: read(fd, buf, len)",
+              type: "size_t",
+              code: "Not executed",
+              val: "—",
+              hex: "—",
+              note: "No heap corruption",
+              state: "safe"
+            }
+          );
+        } else {
+          steps.push(
+            {
+              title: "Step 2: Assign to size_t",
+              type: `size_t (${bits}-bit)`,
+              code: "len = (size_t) input",
+              val: fmt(sizeLen),
+              hex: fmtHex(sizeLen, bits),
+              note: isNegative
+                ? (bits === 64 ? "Sign-extended: upper 32 bits = FFFF_FFFF!" : "Reinterpreted as huge unsigned!")
+                : "Exact same value",
+              state: isNegative ? "warn" : "safe"
+            },
+            {
+              title: "Step 3: Allocation Size",
+              type: `size_t (${bits}-bit)`,
+              code: "malloc(len + 5)",
+              struck: didWrap ? `${fmt(trueSum)} (0x1_${"0".repeat(bits / 4 - 4)}_0000)` : null,
+              val: `${fmt(wrappedSum)} bytes`,
+              hex: fmtHex(wrappedSum, bits),
+              note: didWrap
+                ? `WRAPPED mod 2^${bits} -> tiny chunk!`
+                : (isNegative ? "Huge size -> malloc returns NULL" : "Fits cleanly (len + 5)"),
+              state: didWrap ? "over" : (isNegative ? "warn" : "safe")
+            },
+            {
+              title: "Step 4: Copy Into Buffer",
+              type: `size_t (${bits}-bit)`,
+              code: "read(fd, buf, len)",
+              val: `${fmt(sizeLen)} bytes`,
+              hex: fmtHex(sizeLen, bits),
+              note: didWrap
+                ? `Writes past ${fmt(wrappedSum)}-byte chunk!`
+                : (isNegative ? "Reads into NULL pointer!" : `Safe: ${fmt(sizeLen)} <= ${fmt(wrappedSum)}`),
+              state: didWrap ? "over" : (isNegative ? "warn" : "safe")
+            }
+          );
+        }
+
+        // Fix struck-through exact hex for wrap
+        if (!blockedByFix && didWrap) {
+          const carryHex = "0x1_" + wrappedSum.toString(16).toUpperCase().padStart(bits / 4, "0").match(/.{1,4}/g).join("_");
+          steps[2].struck = `${fmt(trueSum)} (${carryHex})`;
+        }
+
+        pipeline.innerHTML = steps.map((s, idx) => {
+          const stepNum = idx + 1;
+          const hidden = stepNum > visibleStep;
+          const current = stepNum === visibleStep && visibleStep < 4;
+          const cls = ["node"];
+          if (hidden) cls.push("hidden-step");
+          if (current) cls.push("current-step");
+          if (!hidden && s.state === "over") cls.push("node-over");
+          else if (!hidden && s.state === "warn") cls.push("node-warn");
+          else if (!hidden && s.state === "safe") cls.push("node-safe");
+
+          const arrow = idx > 0 ? `<span class="arrow">&rarr;</span>` : "";
+          return `${arrow}
+            <div class="${cls.join(" ")}">
+              <div class="node-head">
+                <span>${s.title}</span>
+                <span class="t-pill">${s.type}</span>
+              </div>
+              <div class="node-code">${s.code}</div>
+              ${s.struck ? `<div class="node-struck">${s.struck}</div>` : ""}
+              <div class="node-val">${s.val}</div>
+              <div class="node-hex">${s.hex}</div>
+              <div class="node-note">${s.note}</div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      btn64.addEventListener("click", () => { bits = 64; render(); });
+      btn32.addEventListener("click", () => { bits = 32; render(); });
+      btnBug.addEventListener("click", () => { isFixed = false; render(); });
+      btnFix.addEventListener("click", () => { isFixed = true; render(); });
+      btnReset.addEventListener("click", () => { visibleStep = 1; render(); });
+      btnStep.addEventListener("click", () => { if (visibleStep < 4) visibleStep++; render(); });
+      btnAll.addEventListener("click", () => { visibleStep = 4; render(); });
+
+      inputVal.addEventListener("input", () => {
+        const s = inputVal.value.trim();
+        if (!/^-?\d+$/.test(s)) return;
+        rawInt = clampInt(BigInt(s));
+        render();
+      });
+
+      chips.forEach((chip) => {
+        chip.addEventListener("click", () => {
+          rawInt = BigInt(chip.dataset.val);
+          inputVal.value = rawInt.toString();
+          render();
+        });
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>

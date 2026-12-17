@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>C/C++ Data Models Side-by-Side (ILP32 vs. LP64 vs. LLP64)</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --warn: #d97706;
+      --warn-soft: #fffbeb;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 26px 26px 48px;
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.55rem;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+    code {
+      font-family: var(--mono);
+      font-size: 0.88em;
+      background: #f1f5f9;
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    .switch {
+      display: inline-flex;
+      background: #e2e8f0;
+      padding: 4px;
+      border-radius: 10px;
+      gap: 4px;
+    }
+    .switch-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.84rem;
+      font-weight: 700;
+      padding: 7px 15px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .switch-btn.active {
+      background: var(--card);
+      color: var(--accent);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+    }
+
+    /* Test Value Bar */
+    .test-bar {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 18px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+    .test-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .field-label {
+      font-size: 0.76rem;
+      font-weight: 750;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+    .num-input {
+      border: 1.5px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 0.88rem;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 8px;
+      width: 190px;
+    }
+    .num-input:focus { outline: none; border-color: var(--accent); background: #fff; }
+    .chip {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 0.77rem;
+      font-weight: 650;
+      padding: 5px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .chip:hover { border-color: var(--accent); color: var(--accent); }
+    .chip.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .test-hex {
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--muted);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 7px;
+      white-space: nowrap;
+    }
+
+    /* Side-by-Side Comparison Board */
+    .board {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow-x: auto;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+    .grid-head, .grid-row {
+      display: grid;
+      grid-template-columns: 200px repeat(3, minmax(300px, 1fr));
+      min-width: 1120px;
+    }
+    .grid-head {
+      background: #f1f5f9;
+      border-bottom: 1.5px solid var(--border);
+    }
+    .head-cell {
+      padding: 14px 16px;
+      border-right: 1px solid var(--border);
+    }
+    .head-cell:last-child { border-right: none; }
+    .head-cell.trap-col {
+      background: #fffbeb;
+    }
+    .warn-banner {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--warn-soft);
+      border: 1.5px solid #fcd34d;
+      color: #92400e;
+      border-radius: 12px;
+      padding: 11px 16px;
+      margin-bottom: 14px;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+    .warn-banner strong { color: #78350f; }
+    .model-title {
+      font-size: 1rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 3px;
+    }
+    .model-sub {
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .acro-line {
+      margin-top: 6px;
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      color: var(--text);
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 0.7rem;
+      font-weight: 750;
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .badge.green { background: var(--success-soft); color: var(--success); border: 1px solid #a7f3d0; }
+    .badge.blue { background: var(--accent-soft); color: var(--accent); border: 1px solid #bfdbfe; }
+    .badge.amber { background: var(--warn-soft); color: #b45309; border: 1px solid #fde68a; }
+    .badge.red { background: var(--danger-soft); color: var(--danger); border: 1px solid #fecaca; }
+
+    /* Rows */
+    .grid-row {
+      border-bottom: 1px solid var(--border);
+    }
+    .grid-row:last-child { border-bottom: none; }
+    .grid-row.varies-row {
+      background: #fffdf7;
+    }
+
+    .type-cell {
+      padding: 14px 16px;
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 4px;
+    }
+    .type-name {
+      font-family: var(--mono);
+      font-size: 0.96rem;
+      font-weight: 800;
+    }
+    .type-note {
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+
+    .model-cell {
+      padding: 12px 16px;
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 6px;
+    }
+    .model-cell:last-child { border-right: none; }
+    .model-cell.is-64 {
+      background: rgba(37, 99, 235, 0.03);
+    }
+    .model-cell.is-trap {
+      background: rgba(217, 119, 6, 0.05);
+    }
+
+    .cell-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .width-tag {
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      font-weight: 800;
+      color: var(--text);
+    }
+    .stdint-tag {
+      font-family: var(--mono);
+      font-size: 0.73rem;
+      color: var(--muted);
+      background: #f1f5f9;
+      padding: 1px 6px;
+      border-radius: 4px;
+      margin-left: 6px;
+      font-weight: 650;
+    }
+
+    /* Visual Bar */
+    .bar-track {
+      position: relative;
+      height: 8px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.2s ease;
+    }
+    .bar-fill.fits { background: var(--success); }
+    .bar-fill.over { background: var(--danger); }
+
+    .bounds-mini {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 0.71rem;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+    }
+    .bounds-mini span { white-space: nowrap; }
+    .hex-sub {
+      display: block;
+      font-size: 0.67rem;
+      opacity: 0.85;
+    }
+    .bounds-mini .right { text-align: right; }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <div class="header">
+      <div>
+        <h1>C/C++ Data Models Side-by-Side</h1>
+        <p class="subtitle">
+          See all three models at once: notice how <code>char</code>, <code>short</code>, <code>int</code>, and <code>long long</code> stay identical, while <strong><code>long</code></strong> and <strong><code>size_t</code></strong> change!
+        </p>
+      </div>
+      <div class="switch" id="signSwitch" role="tablist">
+        <button type="button" class="switch-btn active" data-sign="signed">Signed Types</button>
+        <button type="button" class="switch-btn" data-sign="unsigned">Unsigned Types</button>
+      </div>
+    </div>
+
+    <!-- Top Warning Banner -->
+    <div class="warn-banner">
+      <span>&#9888;&#65039;</span>
+      <span><strong>Be careful which system you are targeting:</strong> the exact same C/C++ types (especially <code>long</code> and <code>size_t</code>) have different bit widths across 32-bit, Linux/macOS, and Windows. Prefer exact-width types from <code>&lt;stdint.h&gt;</code> when size matters.</span>
+    </div>
+
+    <!-- Shared Value Tester -->
+    <section class="test-bar">
+      <div class="test-left">
+        <span class="field-label">Test Value Across All Models:</span>
+        <input type="text" id="valInput" class="num-input" value="3000000000" aria-label="Test value" />
+        <button type="button" class="chip" data-v="100">100</button>
+        <button type="button" class="chip" data-v="40000">40,000 (&gt; short)</button>
+        <button type="button" class="chip" data-v="2147483647">INT_MAX</button>
+        <button type="button" class="chip active" data-v="3000000000">3,000,000,000 (Breaks long on Win/32!)</button>
+        <button type="button" class="chip" data-v="5000000000">5,000,000,000 (&gt; uint32)</button>
+      </div>
+      <span class="test-hex" id="testHex">0x0000_0000_B2D0_5E00</span>
+    </section>
+
+    <!-- 3-Model Side-by-Side Board -->
+    <section class="board">
+      <div class="grid-head">
+        <div class="head-cell">
+          <div class="model-title">C / C++ Type</div>
+          <div class="model-sub">Rows highlighted in amber vary across platforms</div>
+        </div>
+        <div class="head-cell">
+          <div class="model-title">
+            <span>ILP32 (32-bit)</span>
+            <span class="badge blue">32-bit</span>
+          </div>
+          <div class="model-sub">x86 / ARM32 / Embedded</div>
+          <div class="acro-line">I=32 &middot; L=32 &middot; P=32</div>
+        </div>
+        <div class="head-cell">
+          <div class="model-title">
+            <span>LP64 (64-bit)</span>
+            <span class="badge blue">Linux &amp; macOS</span>
+          </div>
+          <div class="model-sub">Modern 64-bit Unix</div>
+          <div class="acro-line">I=32 &middot; <strong>L=64</strong> &middot; <strong>P=64</strong></div>
+        </div>
+        <div class="head-cell trap-col">
+          <div class="model-title">
+            <span>LLP64 (64-bit)</span>
+            <span class="badge amber">Windows x64</span>
+          </div>
+          <div class="model-sub">long stays 4 bytes!</div>
+          <div class="acro-line">I=32 &middot; <strong>L=32</strong> &middot; LL=64 &middot; <strong>P=64</strong></div>
+        </div>
+      </div>
+
+      <div id="boardBody"></div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const MODELS = [
+        { id: "ILP32", widths: { char: 8, short: 16, int: 32, long: 32, longlong: 64, size_t: 32 } },
+        { id: "LP64",  widths: { char: 8, short: 16, int: 32, long: 64, longlong: 64, size_t: 64 } },
+        { id: "LLP64", widths: { char: 8, short: 16, int: 32, long: 32, longlong: 64, size_t: 64 } }
+      ];
+
+      const TYPES = [
+        { key: "char",     sName: "signed char",       uName: "unsigned char",      note: "Always 1 byte", varies: false },
+        { key: "short",    sName: "short",             uName: "unsigned short",     note: "Always 2 bytes", varies: false },
+        { key: "int",      sName: "int",               uName: "unsigned int",       note: "4 bytes on all 3 models", varies: false },
+        { key: "long",     sName: "long",              uName: "unsigned long",      note: "Portability trap: 4B vs 8B!", varies: true },
+        { key: "longlong", sName: "long long",         uName: "unsigned long long", note: "Always 8 bytes (C99+)", varies: false },
+        { key: "size_t",   sName: "ssize_t / ptrdiff_t", uName: "size_t (pointer)", note: "4B on 32-bit, 8B on 64-bit", varies: true }
+      ];
+
+      let signedMode = true;
+      let testVal = 3000000000n;
+
+      const signSwitch = document.getElementById("signSwitch");
+      const valInput = document.getElementById("valInput");
+      const chips = document.querySelectorAll(".chip[data-v]");
+      const testHex = document.getElementById("testHex");
+      const boardBody = document.getElementById("boardBody");
+
+      function fmtNum(n) {
+        const neg = n < 0n;
+        const s = (neg ? -n : n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+        return neg ? "-" + s : s;
+      }
+
+      function bounds(bits, isSigned) {
+        if (isSigned) {
+          const half = 1n << BigInt(bits - 1);
+          return { min: -half, max: half - 1n };
+        }
+        return { min: 0n, max: (1n << BigInt(bits)) - 1n };
+      }
+
+      function toU(v, bits) {
+        const m = 1n << BigInt(bits);
+        return ((v % m) + m) % m;
+      }
+
+      function fmtHex(v, bits) {
+        const u = toU(v, bits);
+        const raw = u.toString(16).toUpperCase().padStart(bits / 4, "0");
+        return "0x" + (raw.length > 4 ? raw.match(/.{1,4}/g).join("_") : raw);
+      }
+
+      function parseBig(str) {
+        const s = str.trim().replace(/[,_]/g, "");
+        if (!s) return null;
+        try {
+          if (/^[+-]?0x[0-9a-f]+$/i.test(s)) return s.startsWith("-") ? -BigInt(s.slice(1)) : BigInt(s);
+          if (/^[+-]?\d+$/.test(s)) return BigInt(s);
+        } catch (e) { return null; }
+        return null;
+      }
+
+      function render() {
+        signSwitch.querySelectorAll(".switch-btn").forEach((b) => {
+          b.classList.toggle("active", (b.dataset.sign === "signed") === signedMode);
+        });
+        chips.forEach((c) => {
+          c.classList.toggle("active", BigInt(c.dataset.v) === testVal);
+        });
+        testHex.textContent = fmtHex(testVal, 64);
+
+        const absVal = testVal < 0n ? -testVal : testVal;
+        const valLog = absVal > 0n ? Math.log10(Number(absVal)) : 0;
+
+        boardBody.innerHTML = TYPES.map((t) => {
+          const name = signedMode ? t.sName : t.uName;
+          const cells = MODELS.map((m) => {
+            const bits = m.widths[t.key];
+            const bytes = bits / 8;
+            const stdint = `${signedMode ? "int" : "uint"}${bits}_t`;
+            const { min, max } = bounds(bits, signedMode);
+            const fits = testVal >= min && testVal <= max;
+
+            const maxLog = Math.log10(Number(max));
+            const pct = fits ? (absVal === 0n ? 2 : Math.min(100, Math.max(4, (valLog / maxLog) * 100))) : 100;
+
+            const isTrap = t.key === "long" && m.id === "LLP64";
+            const cellCls = [
+              "model-cell",
+              bits === 64 && t.varies ? "is-64" : "",
+              isTrap ? "is-trap" : ""
+            ].join(" ");
+
+            return `
+              <div class="${cellCls}">
+                <div class="cell-top">
+                  <div>
+                    <span class="width-tag">${bytes} ${bytes === 1 ? "byte" : "bytes"} (${bits}-bit)</span>
+                    <span class="stdint-tag">${stdint}</span>
+                  </div>
+                  <span class="badge ${fits ? "green" : "red"}">${fits ? "Fits" : "Overflows"}</span>
+                </div>
+                <div class="bar-track">
+                  <div class="bar-fill ${fits ? "fits" : "over"}" style="width:${pct.toFixed(1)}%"></div>
+                </div>
+                <div class="bounds-mini">
+                  <div>
+                    <span>${fmtNum(min)}</span>
+                    <span class="hex-sub">${fmtHex(min, bits)}</span>
+                  </div>
+                  <div class="right">
+                    <span>${signedMode ? "+" : ""}${fmtNum(max)}</span>
+                    <span class="hex-sub">${fmtHex(max, bits)}</span>
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join("");
+
+          return `
+            <div class="grid-row ${t.varies ? "varies-row" : ""}">
+              <div class="type-cell">
+                <span class="type-name">${name}</span>
+                <span class="type-note">${t.note}</span>
+                ${t.varies ? `<div><span class="badge amber">Varies by Model</span></div>` : ""}
+              </div>
+              ${cells}
+            </div>
+          `;
+        }).join("");
+      }
+
+      signSwitch.addEventListener("click", (e) => {
+        const btn = e.target.closest(".switch-btn");
+        if (!btn) return;
+        signedMode = btn.dataset.sign === "signed";
+        render();
+      });
+
+      valInput.addEventListener("input", () => {
+        const parsed = parseBig(valInput.value);
+        if (parsed === null) return;
+        testVal = parsed;
+        render();
+      });
+
+      chips.forEach((chip) => {
+        chip.addEventListener("click", () => {
+          testVal = BigInt(chip.dataset.v);
+          valInput.value = testVal.toString();
+          render();
+        });
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>
