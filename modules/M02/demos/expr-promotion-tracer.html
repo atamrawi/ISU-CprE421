@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>C Expression &amp; Promotion Tracer</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --warn: #d97706;
+      --warn-soft: #fffbeb;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.5; -webkit-font-smoothing: antialiased;
+    }
+    .container { max-width: 1280px; margin: 0 auto; padding: 28px 28px 48px; }
+    .pill {
+      display: inline-block; padding: 3px 10px; border-radius: 999px;
+      font-size: 0.76rem; font-weight: 600; background: var(--accent-soft); color: var(--accent);
+    }
+    h1 { margin: 0 0 6px; font-size: 1.65rem; letter-spacing: -0.02em; }
+    .subtitle { margin: 0 0 20px; color: var(--muted); font-size: 0.96rem; }
+
+    .tabs {
+      display: flex; flex-wrap: wrap; background: #e2e8f0; padding: 4px;
+      border-radius: 10px; gap: 4px; margin-bottom: 18px;
+    }
+    .tab-btn {
+      border: none; background: transparent; color: var(--muted); font-size: 0.84rem; font-weight: 650;
+      padding: 8px 13px; border-radius: 7px; cursor: pointer; flex: 1 1 auto; text-align: center;
+    }
+    .tab-btn.active { background: var(--card); color: var(--text); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08); }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 20px 22px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04); margin-bottom: 16px;
+    }
+    .card-title {
+      margin: 0 0 12px; font-size: 1.02rem; font-weight: 700;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+
+    .controls-bar {
+      display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px;
+    }
+    .inputs-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+    .field label {
+      display: block; font-size: 0.74rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.04em; color: var(--muted); margin-bottom: 4px;
+    }
+    .val-input {
+      border: 1px solid var(--border); background: var(--bg); color: var(--text);
+      border-radius: 8px; padding: 7px 10px; font-family: var(--mono); font-size: 0.88rem; width: 125px;
+    }
+
+    .toggle-group {
+      display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+    }
+    .toggle-btn {
+      border: none; background: var(--card); color: var(--muted);
+      padding: 7px 12px; font-size: 0.82rem; font-weight: 650; cursor: pointer; font-family: var(--mono);
+    }
+    .toggle-btn + .toggle-btn { border-left: 1px solid var(--border); }
+    .toggle-btn.active-bug { background: var(--danger-soft); color: var(--danger); }
+    .toggle-btn.active-fix { background: var(--success-soft); color: var(--success); }
+
+    pre.code-box {
+      margin: 12px 0 0; padding: 14px 16px; border-radius: 10px; background: #0f172a; color: #e2e8f0;
+      font-family: var(--mono); font-size: 0.85rem; line-height: 1.6; overflow-x: auto;
+    }
+
+    .stepper-controls {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      margin-bottom: 14px;
+    }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .btn {
+      border: 1px solid var(--border); background: var(--card); color: var(--text);
+      font-size: 0.83rem; font-weight: 650; padding: 7px 13px; border-radius: 8px; cursor: pointer;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+    .btn.primary:hover:not(:disabled) { background: #1d4ed8; color: #ffffff; }
+
+    .steps-list { display: grid; gap: 12px; }
+    .step-card {
+      border: 1.5px solid var(--border); border-radius: 12px; padding: 14px 16px;
+      background: var(--bg); transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .step-card.current {
+      border-color: var(--accent); background: #ffffff; box-shadow: 0 4px 14px rgba(37, 99, 235, 0.08);
+    }
+    .step-card.outcome-bad { border-color: #fca5a5; background: var(--danger-soft); }
+    .step-card.outcome-good { border-color: #6ee7b7; background: var(--success-soft); }
+
+    .step-head {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;
+    }
+    .step-title { font-weight: 700; font-size: 0.94rem; }
+    .rule-badge {
+      font-family: var(--mono); font-size: 0.72rem; font-weight: 700; padding: 2px 8px;
+      border-radius: 999px; background: var(--card); border: 1px solid var(--border); color: var(--muted);
+    }
+    .step-desc { font-size: 0.86rem; color: var(--muted); margin-bottom: 10px; }
+
+    .operand-rows { display: grid; gap: 8px; overflow-x: auto; }
+    .op-line {
+      display: flex; align-items: center; gap: 8px; min-width: max-content; flex-wrap: nowrap;
+    }
+    .op-name {
+      font-family: var(--mono); font-size: 0.8rem; font-weight: 700; min-width: 175px;
+    }
+    .byte-pill {
+      border: 1.5px solid var(--border); border-radius: 7px; padding: 4px 7px;
+      background: var(--card); font-family: var(--mono); font-size: 0.77rem; text-align: center;
+    }
+    .byte-pill.promoted { background: var(--accent-soft); border-color: #93c5fd; color: #1e40af; }
+    .byte-pill.flipped { background: var(--warn-soft); border-color: #fcd34d; color: #92400e; }
+    .byte-pill.danger { background: var(--danger-soft); border-color: #fca5a5; color: #991b1b; }
+    .byte-pill.dropped { background: #fef2f2; border-color: #fca5a5; color: #b91c1c; text-decoration: line-through; opacity: 0.7; }
+    .op-val {
+      font-family: var(--mono); font-size: 0.82rem; font-weight: 700; margin-left: 6px; white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <h1>C Expression &amp; Usual Arithmetic Conversion Tracer</h1>
+    <p class="subtitle">
+      Step through C's implicit integer promotion, complementation, mixed-sign conversion, and <code>LP64</code> vs. <code>LLP64</code>
+      data-model differences byte by byte.
+    </p>
+
+    <div class="tabs" id="scenarioTabs" role="tablist">
+      <button type="button" class="tab-btn active" data-tab="ex7">~uc1 == uc2 (Bitwise NOT)</button>
+      <button type="button" class="tab-btn" data-tab="mixed">Mixed-Sign: a &lt; b</button>
+      <button type="button" class="tab-btn" data-tab="lp64">LP64 vs. LLP64 (uint + long)</button>
+      <button type="button" class="tab-btn" data-tab="ex1">ushort + ushort (Narrowing)</button>
+    </div>
+
+    <section class="card">
+      <div class="controls-bar">
+        <div class="inputs-row" id="inputsRow"></div>
+        <div class="toggle-group" id="modeToggle"></div>
+      </div>
+      <pre id="codeView" class="code-box"></pre>
+    </section>
+
+    <section class="card">
+      <div class="stepper-controls">
+        <div class="btn-row">
+          <button type="button" class="btn" id="prevBtn">&larr; Prev Step</button>
+          <button type="button" class="btn primary" id="nextBtn">Next Step &rarr;</button>
+          <button type="button" class="btn" id="allBtn">Show All Steps</button>
+          <button type="button" class="btn" id="resetBtn">Reset</button>
+        </div>
+        <span id="stepPill" class="pill">Step 1 of 4</span>
+      </div>
+      <div id="stepsList" class="steps-list"></div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      let activeTab = "ex7";
+      let modeIdx = 0; // 0 = buggy/C default/LP64, 1 = fixed/C++20/LLP64
+      let stepIdx = 0;
+
+      const stateVals = {
+        ex7:   { a: "0xff",  b: "0" },
+        mixed: { a: "-1",    b: "2" },
+        lp64:  { a: "1",     b: "-2" },
+        ex1:   { a: "65000", b: "540" }
+      };
+
+      const scenarioTabs = document.getElementById("scenarioTabs");
+      const inputsRow = document.getElementById("inputsRow");
+      const modeToggle = document.getElementById("modeToggle");
+      const codeView = document.getElementById("codeView");
+      const stepPill = document.getElementById("stepPill");
+      const stepsList = document.getElementById("stepsList");
+      const prevBtn = document.getElementById("prevBtn");
+      const nextBtn = document.getElementById("nextBtn");
+
+      function parseBig(str, fallback) {
+        const s = (str || "").trim().replace(/[,_]/g, "");
+        if (!s) return fallback;
+        try {
+          if (/^[+-]?0x[0-9a-f]+$/i.test(s)) return s.startsWith("-") ? -BigInt(s.slice(1)) : BigInt(s);
+          if (/^[+-]?\d+$/.test(s)) return BigInt(s);
+        } catch (e) { return fallback; }
+        return fallback;
+      }
+      function toU(v, bits) {
+        const m = 1n << BigInt(bits);
+        return ((v % m) + m) % m;
+      }
+      function toS(u, bits) {
+        const sb = 1n << BigInt(bits - 1);
+        return (u & sb) !== 0n ? u - (1n << BigInt(bits)) : u;
+      }
+      function fmtHex(u, bits) {
+        return "0x" + u.toString(16).padStart(bits / 4, "0");
+      }
+      function bytePills(u, bits, highlightRule) {
+        const n = bits / 8;
+        let out = "";
+        for (let i = n - 1; i >= 0; i--) {
+          const byteVal = Number((u >> BigInt(i * 8)) & 0xffn);
+          const hex = byteVal.toString(16).padStart(2, "0");
+          const bin = byteVal.toString(2).padStart(8, "0");
+          const cls = highlightRule ? highlightRule(i, n, byteVal) : "";
+          out += `<div class="byte-pill ${cls}"><strong>${hex}</strong><br><span style="font-size:0.68rem;opacity:0.85;">${bin}</span></div>`;
+        }
+        return out;
+      }
+
+      function buildEx7() {
+        const uc1 = toU(parseBig(stateVals.ex7.a, 0xffn), 8);
+        const uc2 = toU(parseBig(stateVals.ex7.b, 0n), 8);
+        const fixed = modeIdx === 1;
+        const promo1 = uc1; // int 32-bit zero-extended
+        const promo2 = uc2;
+        const comp32 = (~promo1) & 0xffffffffn;
+        const compS32 = toS(comp32, 32);
+        const trunc8 = comp32 & 0xffn;
+        const eq = fixed ? (trunc8 === promo2) : (comp32 === promo2);
+
+        const code = fixed
+          ? `unsigned char uc1 = ${fmtHex(uc1, 8)}, uc2 = ${fmtHex(uc2, 8)};\n` +
+            `if ((unsigned char)~uc1 == uc2) { // Cast truncates back to 8 bits!\n` +
+            `    printf("EQUAL: %02x == %02x\\n", (unsigned char)~uc1, uc2);\n}`
+          : `unsigned char uc1 = ${fmtHex(uc1, 8)}, uc2 = ${fmtHex(uc2, 8)};\n` +
+            `if (~uc1 == uc2) { // BUG: ~uc1 operates on 32-bit int!\n` +
+            `    printf("%08x == %08x\\n", ~uc1, uc2);\n} else {\n` +
+            `    printf("%08x != %08x\\n", ~uc1, uc2);\n}`;
+
+        const steps = [
+          {
+            title: "Step 1 — Initial 8-bit Operands",
+            rule: "uint8_t (1 byte)",
+            desc: "Both uc1 and uc2 start as 1-byte unsigned char variables.",
+            lines: [
+              { label: "unsigned char uc1", bytes: bytePills(uc1, 8), val: `${fmtHex(uc1, 8)} (${uc1})` },
+              { label: "unsigned char uc2", bytes: bytePills(uc2, 8), val: `${fmtHex(uc2, 8)} (${uc2})` }
+            ]
+          },
+          {
+            title: "Step 2 — Integer Promotion Before Unary ~",
+            rule: "C11/C23 6.3.1.1",
+            desc: "Operands narrower than int are automatically promoted to 32-bit signed int before bitwise ~ runs.",
+            lines: [
+              { label: "(int)uc1", bytes: bytePills(promo1, 32, (i) => i > 0 ? "promoted" : ""), val: `${fmtHex(promo1, 32)} (${promo1})` },
+              { label: "(int)uc2", bytes: bytePills(promo2, 32, (i) => i > 0 ? "promoted" : ""), val: `${fmtHex(promo2, 32)} (${promo2})` }
+            ]
+          },
+          {
+            title: "Step 3 — 32-bit Bitwise Complement (~uc1)",
+            rule: "32-bit ~ flips all bits",
+            desc: "The three zero-extended upper bytes flip from 0x00 to 0xff! Look at the upper 24 bits:",
+            lines: [
+              { label: "~(int)uc1", bytes: bytePills(comp32, 32, (i) => i > 0 ? "danger" : "flipped"), val: `${fmtHex(comp32, 32)} (signed int: ${compS32})` }
+            ]
+          }
+        ];
+
+        if (fixed) {
+          steps.push({
+            title: "Step 4 — Explicit Narrowing Cast & Comparison",
+            rule: "(unsigned char) fix",
+            desc: "Casting back to (unsigned char) slices off the upper 3 bytes before comparing with uc2.",
+            outcome: eq ? "good" : "bad",
+            lines: [
+              { label: "(unsigned char)~uc1", bytes: bytePills(comp32, 32, (i) => i > 0 ? "dropped" : "flipped"), val: `keeps ${fmtHex(trunc8, 8)} (${trunc8})` },
+              { label: "Result: == uc2", bytes: bytePills(trunc8, 8), val: `${fmtHex(trunc8, 8)} == ${fmtHex(promo2, 8)} -> ${eq ? "TRUE" : "FALSE"}` }
+            ]
+          });
+        } else {
+          steps.push({
+            title: "Step 4 — 32-bit Comparison Evaluates",
+            rule: "C comparison",
+            desc: `Comparing 32-bit ${fmtHex(comp32, 32)} against ${fmtHex(promo2, 32)} ${eq ? "matches" : "FAILS unexpectedly"}!`,
+            outcome: eq ? "good" : "bad",
+            lines: [
+              { label: "~uc1 (32-bit)", bytes: bytePills(comp32, 32, (i) => i > 0 ? "danger" : "flipped"), val: fmtHex(comp32, 32) },
+              { label: "uc2 (32-bit)",  bytes: bytePills(promo2, 32), val: `${fmtHex(promo2, 32)} -> ${eq ? "EQUAL (true)" : "NOT EQUAL (false!)"}` }
+            ]
+          });
+        }
+
+        return {
+          inputs: [
+            { key: "a", label: "uc1 (0..255 or 0x)" },
+            { key: "b", label: "uc2 (0..255 or 0x)" }
+          ],
+          toggles: ["Buggy (~uc1 == uc2)", "Fixed ((unsigned char)~uc1 == uc2)"],
+          code,
+          steps
+        };
+      }
+
+      function buildMixed() {
+        const aS = toS(toU(parseBig(stateVals.mixed.a, -1n), 32), 32);
+        const aU = toU(aS, 32);
+        const bU = toU(parseBig(stateVals.mixed.b, 2n), 32);
+        const cmpLess = modeIdx === 1;
+        const cResult = aU < bU;
+        const mathResult = aS < bU;
+
+        const code = cmpLess
+          ? `int a = ${aS}; unsigned int b = ${bU}U;\n` +
+            `bool ok = std::cmp_less(a, b); // C++20 <utility>: ${mathResult}`
+          : `int a = ${aS}; unsigned int b = ${bU}U;\n` +
+            `if (a < b) { ... } // Implicitly converts a to unsigned int -> ${cResult}!`;
+
+        const steps = [
+          {
+            title: "Step 1 — Initial 32-bit Operands",
+            rule: "int vs. unsigned int",
+            desc: "Both operands are 32 bits wide, but one is signed and one is unsigned.",
+            lines: [
+              { label: "int a (signed)", bytes: bytePills(aU, 32, (i) => aS < 0n && i === 3 ? "danger" : ""), val: `${aS} (${fmtHex(aU, 32)})` },
+              { label: "unsigned int b", bytes: bytePills(bU, 32), val: `${bU}U (${fmtHex(bU, 32)})` }
+            ]
+          },
+          {
+            title: cmpLess ? "Step 2 — C++20 std::cmp_less Sign Check" : "Step 2 — Usual Arithmetic Conversion (signed -> unsigned)",
+            rule: cmpLess ? "C++20 <utility>" : "C11/C23 6.3.1.8",
+            desc: cmpLess
+              ? "std::cmp_less checks whether a < 0 BEFORE comparing magnitudes, avoiding silent bit reinterpretation."
+              : "Because both types share rank (32-bit int), signed a is converted to unsigned int! Negative bits become huge.",
+            lines: [
+              { label: cmpLess ? "a (kept signed)" : "(unsigned int)a", bytes: bytePills(aU, 32, () => cmpLess ? "promoted" : (aS < 0n ? "danger" : "")), val: cmpLess ? `${aS}` : `${aU}U (${fmtHex(aU, 32)})` },
+              { label: "b (unsigned int)", bytes: bytePills(bU, 32), val: `${bU}U (${fmtHex(bU, 32)})` }
+            ]
+          },
+          {
+            title: "Step 3 — Comparison Outcome",
+            rule: cmpLess ? "Mathematical Result" : "Unsigned Comparison",
+            desc: cmpLess
+              ? `Mathematically: ${aS} < ${bU} evaluates to ${mathResult}.`
+              : `Unsigned compare: ${aU}U < ${bU}U evaluates to ${cResult}${aS < 0n && !cResult ? " (TRAP: negative treated as huge!)" : ""}.`,
+            outcome: cmpLess ? "good" : (cResult !== mathResult ? "bad" : "good"),
+            lines: [
+              { label: cmpLess ? "std::cmp_less(a, b)" : "(unsigned)a < b", bytes: bytePills(aU, 32), val: cmpLess ? `${mathResult} (Safe!)` : `${cResult}${cResult !== mathResult ? " (WRONG!)" : ""}` }
+            ]
+          }
+        ];
+
+        return {
+          inputs: [
+            { key: "a", label: "int a (signed 32b)" },
+            { key: "b", label: "unsigned int b" }
+          ],
+          toggles: ["C/C++ Default (a < b)", "C++20 std::cmp_less"],
+          code,
+          steps
+        };
+      }
+
+      function buildLp64() {
+        const isLlp64 = modeIdx === 1;
+        const longBits = isLlp64 ? 32 : 64;
+        const uVal = toU(parseBig(stateVals.lp64.a, 1n), 32);
+        const sVal = toS(toU(parseBig(stateVals.lp64.b, -2n), longBits), longBits);
+        const sBits = toU(sVal, longBits);
+
+        const sumMath = uVal + sVal;
+        const resBits = toU(sumMath, longBits);
+        const resVal = isLlp64 ? resBits : toS(resBits, 64);
+        const ltZero = isLlp64 ? false : (resVal < 0n);
+
+        const code = isLlp64
+          ? `// Windows 64-bit (LLP64) / 32-bit (ILP32): sizeof(long) == 4\n` +
+            `unsigned int u = ${uVal}U; long s = ${sVal}L;\n` +
+            `// u + s has type UNSIGNED LONG -> ${resVal}UL (< 0 is FALSE!)`
+          : `// Linux / macOS 64-bit (LP64): sizeof(long) == 8\n` +
+            `unsigned int u = ${uVal}U; long s = ${sVal}L;\n` +
+            `// u + s has type SIGNED LONG -> ${resVal}L (< 0 is ${ltZero ? "TRUE" : "FALSE"})`;
+
+        const steps = [
+          {
+            title: `Step 1 — Operands on ${isLlp64 ? "LLP64/ILP32 (32-bit long)" : "LP64 (64-bit long)"}`,
+            rule: `sizeof(long) == ${longBits / 8}`,
+            desc: `unsigned int is 32 bits, while long is ${longBits} bits on this platform.`,
+            lines: [
+              { label: "unsigned int u (32b)", bytes: bytePills(uVal, 32), val: `${uVal}U (${fmtHex(uVal, 32)})` },
+              { label: `long s (${longBits}b)`, bytes: bytePills(sBits, longBits), val: `${sVal}L (${fmtHex(sBits, longBits)})` }
+            ]
+          },
+          {
+            title: "Step 2 — Usual Arithmetic Conversions (Rank Rule)",
+            rule: "C11/C23 6.3.1.8",
+            desc: isLlp64
+              ? "Since 32-bit signed long CANNOT represent all 32-bit unsigned int values, BOTH convert to unsigned long (32-bit)!"
+              : "Since 64-bit signed long CAN represent every 32-bit unsigned int value, u widens to signed long (64-bit)!",
+            lines: [
+              { label: isLlp64 ? "(unsigned long)u" : "(long)u", bytes: bytePills(uVal, longBits, (i) => !isLlp64 && i >= 4 ? "promoted" : ""), val: fmtHex(uVal, longBits) },
+              { label: isLlp64 ? "(unsigned long)s" : "s (long)", bytes: bytePills(sBits, longBits, () => isLlp64 && sVal < 0n ? "danger" : ""), val: isLlp64 ? `${toU(sVal, 32)}UL` : `${sVal}L` }
+            ]
+          },
+          {
+            title: "Step 3 — Sum Type & (u + s) < 0 Check",
+            rule: isLlp64 ? "Result: unsigned long" : "Result: signed long",
+            desc: `Same C source code compiles to different types across OSes! (u + s) < 0 is ${ltZero}.`,
+            outcome: isLlp64 ? "bad" : "good",
+            lines: [
+              { label: `u + s (${isLlp64 ? "unsigned long" : "long"})`, bytes: bytePills(resBits, longBits, () => isLlp64 ? "danger" : "promoted"), val: `${resVal} -> < 0 is ${ltZero ? "TRUE" : "FALSE!"}` }
+            ]
+          }
+        ];
+
+        return {
+          inputs: [
+            { key: "a", label: "unsigned int u" },
+            { key: "b", label: "long s" }
+          ],
+          toggles: ["Linux/macOS LP64 (long=8B)", "Windows LLP64 / 32b (long=4B)"],
+          code,
+          steps
+        };
+      }
+
+      function buildEx1() {
+        const a16 = toU(parseBig(stateVals.ex1.a, 65000n), 16);
+        const b16 = toU(parseBig(stateVals.ex1.b, 540n), 16);
+        const sum32 = (a16 + b16) & 0xffffffffn;
+        const trunc16 = sum32 & 0xffffn;
+        const wrapped = sum32 !== trunc16;
+
+        const code =
+          `unsigned short a = ${a16}, b = ${b16}, c = 0;\n` +
+          `c = a + b; // 1) promotes to int (${sum32}), 2) narrows to unsigned short (${trunc16})\n` +
+          `printf("Result is %hu + %hu = %hu\\n", a, b, c); // prints ${trunc16}`;
+
+        const steps = [
+          {
+            title: "Step 1 — Initial 16-bit unsigned short Operands",
+            rule: "uint16_t (2 bytes)",
+            desc: "Both a and b hold valid 16-bit values [0 .. 65,535].",
+            lines: [
+              { label: "unsigned short a", bytes: bytePills(a16, 16), val: `${fmtHex(a16, 16)} (${a16})` },
+              { label: "unsigned short b", bytes: bytePills(b16, 16), val: `${fmtHex(b16, 16)} (${b16})` }
+            ]
+          },
+          {
+            title: "Step 2 — Integer Promotion to 32-bit int",
+            rule: "C11/C23 6.3.1.1",
+            desc: "Before + executes, both unsigned short operands promote to 32-bit signed int (upper 16 bits zeroed).",
+            lines: [
+              { label: "(int)a", bytes: bytePills(a16, 32, (i) => i >= 2 ? "promoted" : ""), val: `${fmtHex(a16, 32)} (${a16})` },
+              { label: "(int)b", bytes: bytePills(b16, 32, (i) => i >= 2 ? "promoted" : ""), val: `${fmtHex(b16, 32)} (${b16})` }
+            ]
+          },
+          {
+            title: "Step 3 — 32-bit Addition (No Overflow Here!)",
+            rule: "32-bit int +",
+            desc: `a + b produces ${sum32} (${fmtHex(sum32, 32)}), which fits comfortably in 32-bit int!`,
+            lines: [
+              { label: "int (a + b)", bytes: bytePills(sum32, 32, (i) => i >= 2 && sum32 > 65535n ? "flipped" : ""), val: `${fmtHex(sum32, 32)} (${sum32})` }
+            ]
+          },
+          {
+            title: "Step 4 — Narrowing Assignment to unsigned short c",
+            rule: "Truncation to 16 bits",
+            desc: wrapped
+              ? `Assigning ${fmtHex(sum32, 32)} into 16-bit c slices off the upper 16 bits, wrapping to ${trunc16}!`
+              : `Sum fits in 16 bits, so c receives ${trunc16} without wraparound.`,
+            outcome: wrapped ? "bad" : "good",
+            lines: [
+              { label: "c = (unsigned short)(a + b)", bytes: bytePills(sum32, 32, (i) => i >= 2 ? "dropped" : "flipped"), val: `c = ${fmtHex(trunc16, 16)} (${trunc16})` }
+            ]
+          }
+        ];
+
+        return {
+          inputs: [
+            { key: "a", label: "unsigned short a" },
+            { key: "b", label: "unsigned short b" }
+          ],
+          toggles: ["Standard C Promotion"],
+          code,
+          steps
+        };
+      }
+
+      function getCurrentScenario() {
+        if (activeTab === "ex7") return buildEx7();
+        if (activeTab === "mixed") return buildMixed();
+        if (activeTab === "lp64") return buildLp64();
+        return buildEx1();
+      }
+
+      function renderControls(sc) {
+        let inHtml = "";
+        sc.inputs.forEach(inp => {
+          inHtml += `
+            <div class="field">
+              <label for="inp_${inp.key}">${inp.label}</label>
+              <input id="inp_${inp.key}" data-key="${inp.key}" class="val-input" type="text" value="${stateVals[activeTab][inp.key]}" />
+            </div>
+          `;
+        });
+        inputsRow.innerHTML = inHtml;
+        inputsRow.querySelectorAll(".val-input").forEach(el => {
+          el.addEventListener("input", () => {
+            stateVals[activeTab][el.dataset.key] = el.value;
+            renderStepsOnly();
+          });
+        });
+
+        let tgHtml = "";
+        sc.toggles.forEach((lab, idx) => {
+          const activeCls = idx === modeIdx ? (idx === 0 && sc.toggles.length > 1 && activeTab !== "lp64" ? "active-bug" : "active-fix") : "";
+          tgHtml += `<button type="button" class="toggle-btn ${activeCls}" data-mode="${idx}">${lab}</button>`;
+        });
+        modeToggle.innerHTML = tgHtml;
+        modeToggle.querySelectorAll(".toggle-btn").forEach(btn => {
+          btn.addEventListener("click", () => {
+            modeIdx = Number(btn.dataset.mode);
+            renderAll();
+          });
+        });
+      }
+
+      function renderStepsOnly() {
+        const sc = getCurrentScenario();
+        codeView.textContent = sc.code;
+        if (stepIdx >= sc.steps.length) stepIdx = sc.steps.length - 1;
+        stepPill.textContent = `Step ${stepIdx + 1} of ${sc.steps.length}`;
+        prevBtn.disabled = stepIdx <= 0;
+        nextBtn.disabled = stepIdx >= sc.steps.length - 1;
+
+        let html = "";
+        for (let i = 0; i <= stepIdx; i++) {
+          const st = sc.steps[i];
+          const isCur = i === stepIdx;
+          const outCls = st.outcome === "bad" ? "outcome-bad" : st.outcome === "good" ? "outcome-good" : "";
+          html += `<div class="step-card ${isCur ? "current" : ""} ${outCls}">`;
+          html += `<div class="step-head"><span class="step-title">${st.title}</span><span class="rule-badge">${st.rule}</span></div>`;
+          html += `<div class="step-desc">${st.desc}</div>`;
+          html += `<div class="operand-rows">`;
+          st.lines.forEach(ln => {
+            html += `<div class="op-line"><span class="op-name">${ln.label}</span>${ln.bytes}<span class="op-val">${ln.val}</span></div>`;
+          });
+          html += `</div></div>`;
+        }
+        stepsList.innerHTML = html;
+      }
+
+      function renderAll() {
+        const sc = getCurrentScenario();
+        renderControls(sc);
+        renderStepsOnly();
+      }
+
+      scenarioTabs.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          scenarioTabs.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          activeTab = btn.dataset.tab;
+          modeIdx = 0;
+          stepIdx = 0;
+          renderAll();
+        });
+      });
+
+      prevBtn.addEventListener("click", () => { if (stepIdx > 0) { stepIdx--; renderStepsOnly(); } });
+      nextBtn.addEventListener("click", () => {
+        const max = getCurrentScenario().steps.length - 1;
+        if (stepIdx < max) { stepIdx++; renderStepsOnly(); }
+      });
+      document.getElementById("allBtn").addEventListener("click", () => {
+        stepIdx = getCurrentScenario().steps.length - 1;
+        renderStepsOnly();
+      });
+      document.getElementById("resetBtn").addEventListener("click", () => {
+        stepIdx = 0;
+        renderStepsOnly();
+      });
+
+      stepIdx = 3; // on initial load of Ex 7 show all 4 steps so the bug jumps out right away, and Reset/Next still work!
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

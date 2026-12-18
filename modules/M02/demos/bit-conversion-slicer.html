@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bit Extension &amp; Truncation Slicer — Module 2</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --warn: #d97706;
+      --warn-soft: #fffbeb;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container { max-width: 1140px; margin: 0 auto; padding: 28px 24px 48px; }
+    .pill {
+      display: inline-block; padding: 3px 10px; border-radius: 999px;
+      font-size: 0.76rem; font-weight: 600; background: var(--accent-soft); color: var(--accent);
+    }
+    h1 { margin: 0 0 6px; font-size: 1.6rem; letter-spacing: -0.02em; }
+    .subtitle { margin: 0 0 18px; color: var(--muted); font-size: 0.94rem; }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 20px 22px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04); margin-bottom: 16px;
+    }
+    .card-title {
+      margin: 0 0 12px; font-size: 1.02rem; font-weight: 700;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+
+    .control-grid {
+      display: grid; grid-template-columns: 1fr auto 1fr 1fr; gap: 12px; align-items: end;
+    }
+    .samples-row {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 7px;
+      margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);
+    }
+    .samples-label {
+      font-size: 0.74rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.04em; color: var(--muted); margin-right: 2px;
+    }
+    .sample-chip {
+      border: 1px solid var(--border); background: var(--bg); color: var(--muted);
+      font-family: var(--mono); font-size: 0.78rem; font-weight: 650;
+      padding: 4px 10px; border-radius: 999px; cursor: pointer;
+    }
+    .sample-chip:hover { border-color: var(--accent); color: var(--accent); }
+    .sample-chip.active {
+      background: var(--accent-soft); border-color: var(--accent); color: var(--accent);
+    }
+    .field label {
+      display: block; font-size: 0.75rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.04em; color: var(--muted); margin-bottom: 5px;
+    }
+    select, input.val-input {
+      width: 100%; border: 1px solid var(--border); background: var(--bg); color: var(--text);
+      border-radius: 9px; padding: 8px 11px; font-size: 0.88rem; font-weight: 600;
+    }
+    input.val-input { font-family: var(--mono); }
+    .arrow-mid {
+      font-size: 1.3rem; font-weight: 700; color: var(--accent); padding-bottom: 7px; text-align: center;
+    }
+
+    .summary-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px;
+    }
+    .val-card {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;
+    }
+    .val-card.alert { border-color: #fca5a5; background: var(--danger-soft); }
+    .val-card.safe { border-color: #a7f3d0; background: var(--success-soft); }
+    .val-head { font-size: 0.74rem; font-weight: 700; text-transform: uppercase; color: var(--muted); }
+    .val-num { font-family: var(--mono); font-size: 1.15rem; font-weight: 750; margin: 2px 0; }
+    .val-hex { font-family: var(--mono); font-size: 0.82rem; color: var(--muted); }
+
+    .banner {
+      border-radius: 10px; padding: 10px 14px; font-size: 0.87rem;
+      border: 1px solid var(--border); background: var(--bg); margin-bottom: 14px;
+    }
+    .banner.danger { background: var(--danger-soft); border-color: #fecaca; color: #991b1b; }
+    .banner.warn { background: var(--warn-soft); border-color: #fde68a; color: #92400e; }
+    .banner.success { background: var(--success-soft); border-color: #a7f3d0; color: #065f46; }
+
+    .lanes-wrap { overflow-x: auto; padding-bottom: 4px; }
+    .lane-row {
+      display: flex; align-items: center; justify-content: flex-end; gap: 8px;
+      margin-bottom: 10px; min-width: max-content;
+    }
+    .lane-label {
+      font-family: var(--mono); font-size: 0.78rem; font-weight: 700; color: var(--muted);
+      min-width: 110px; text-align: left; margin-right: auto;
+    }
+    .byte-box {
+      border: 1.5px solid var(--border); border-radius: 9px; padding: 5px 8px;
+      background: var(--bg); text-align: center; min-width: 96px;
+    }
+    .byte-box.ext-one { background: var(--danger-soft); border-color: #fca5a5; color: #991b1b; }
+    .byte-box.ext-zero { background: var(--accent-soft); border-color: #93c5fd; color: #1e40af; }
+    .byte-box.dropped {
+      background: #fef2f2; border-color: #fca5a5; color: #b91c1c;
+      opacity: 0.72; text-decoration: line-through; border-style: dashed;
+    }
+    .byte-box.kept { background: var(--card); border-color: #94a3b8; }
+    .byte-box.ghost { background: transparent; border-color: transparent; visibility: hidden; }
+    .byte-bits { font-family: var(--mono); font-size: 0.82rem; font-weight: 700; letter-spacing: 0.03em; }
+    .byte-sub { font-family: var(--mono); font-size: 0.68rem; color: var(--muted); margin-top: 2px; }
+    .cut-divider {
+      width: 3px; height: 44px; background: var(--danger); border-radius: 2px;
+      position: relative; margin: 0 2px;
+    }
+
+    .lane-legend {
+      display: flex; flex-wrap: wrap; gap: 12px; font-size: 0.78rem; color: var(--muted); margin-top: 6px;
+    }
+    .swatch {
+      display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 4px; vertical-align: middle;
+      border: 1px solid #cbd5e1;
+    }
+
+    table.cascade-tbl {
+      width: 100%; border-collapse: collapse; font-size: 0.86rem;
+    }
+    table.cascade-tbl th, table.cascade-tbl td {
+      border-bottom: 1px solid var(--border); padding: 8px 10px; text-align: left;
+    }
+    table.cascade-tbl th { font-size: 0.75rem; text-transform: uppercase; color: var(--muted); }
+    table.cascade-tbl td.mono { font-family: var(--mono); font-weight: 650; }
+    .flip-tag {
+      display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+      background: var(--danger-soft); color: var(--danger); margin-left: 6px;
+    }
+
+    @media (max-width: 740px) {
+      .control-grid { grid-template-columns: 1fr; }
+      .arrow-mid { padding: 0; transform: rotate(90deg); }
+      .summary-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <h1>Bit Extension &amp; Truncation Slicer</h1>
+    <p class="subtitle">
+      Visualize how C widens integers via sign/zero extension and truncates upper bits during narrowing.
+    </p>
+
+    <section class="card">
+      <div class="control-grid">
+        <div class="field">
+          <label for="srcType">Source Type</label>
+          <select id="srcType"></select>
+        </div>
+        <div class="arrow-mid">&rarr;</div>
+        <div class="field">
+          <label for="dstType">Target Type</label>
+          <select id="dstType"></select>
+        </div>
+        <div class="field">
+          <label for="valInput">Input Value (dec or 0x...)</label>
+          <input id="valInput" class="val-input" type="text" value="-32768" />
+        </div>
+      </div>
+
+      <div class="samples-row" id="samplesRow">
+        <span class="samples-label">Try Values:</span>
+        <button type="button" class="sample-chip active" data-val="-32768">-32768 (SHRT_MIN)</button>
+        <button type="button" class="sample-chip" data-val="-5">-5</button>
+        <button type="button" class="sample-chip" data-val="-1">-1 (all 1s)</button>
+        <button type="button" class="sample-chip" data-val="128">128 (0x80)</button>
+        <button type="button" class="sample-chip" data-val="40000">40,000</button>
+        <button type="button" class="sample-chip" data-val="0xFFFF7F8F">0xFFFF7F8F</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">
+        <span>Conversion Result</span>
+        <span id="kindPill" class="pill">Sign Extension</span>
+      </div>
+
+      <div class="summary-grid">
+        <div class="val-card">
+          <div class="val-head" id="srcHead">Source (short, 16-bit)</div>
+          <div class="val-num" id="srcNum">-32,768</div>
+          <div class="val-hex" id="srcHex">0x8000</div>
+        </div>
+        <div class="val-card" id="dstCard">
+          <div class="val-head" id="dstHead">Target (int, 32-bit)</div>
+          <div class="val-num" id="dstNum">-32,768</div>
+          <div class="val-hex" id="dstHex">0xFFFF8000</div>
+        </div>
+      </div>
+
+      <div id="explainBanner" class="banner"></div>
+
+      <div class="lanes-wrap" id="lanesWrap"></div>
+      <div class="lane-legend">
+        <span><span class="swatch" style="background:var(--card);border-color:#94a3b8;"></span>Preserved / Source Byte</span>
+        <span><span class="swatch" style="background:var(--danger-soft);border-color:#fca5a5;"></span>Sign-Extended 1s (MSB=1)</span>
+        <span><span class="swatch" style="background:var(--accent-soft);border-color:#93c5fd;"></span>Zero-Extended / MSB=0 Fill</span>
+        <span><span class="swatch" style="background:#fef2f2;border-color:#fca5a5;border-style:dashed;"></span>Truncated (Discarded Upper Bytes)</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">
+        <span>Truncation Waterfall: 32-bit &rarr; 16-bit &rarr; 8-bit</span>
+        <span style="font-size:0.78rem;color:var(--muted);font-weight:500;">Driven by low 32 bits of current input</span>
+      </div>
+      <table class="cascade-tbl">
+        <thead>
+          <tr>
+            <th>Track</th>
+            <th>32-bit (<code>int</code> / <code>uint</code>)</th>
+            <th>16-bit (<code>short</code> / <code>ushort</code>)</th>
+            <th>8-bit (<code>schar</code> / <code>uchar</code>)</th>
+          </tr>
+        </thead>
+        <tbody id="cascadeBody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const TYPES = {
+        schar:  { label: "signed char (8-bit)",    cName: "signed char",    bits: 8,  signed: true,  fmtDec: "%hhd", fmtHex: "%02hhx" },
+        uchar:  { label: "unsigned char (8-bit)",  cName: "unsigned char",  bits: 8,  signed: false, fmtDec: "%hhu", fmtHex: "%02hhx" },
+        short:  { label: "short (16-bit)",         cName: "short",          bits: 16, signed: true,  fmtDec: "%hd",  fmtHex: "%04hx" },
+        ushort: { label: "unsigned short (16-bit)",cName: "unsigned short", bits: 16, signed: false, fmtDec: "%hu",  fmtHex: "%04hx" },
+        int:    { label: "int (32-bit)",           cName: "int",            bits: 32, signed: true,  fmtDec: "%d",   fmtHex: "%08x" },
+        uint:   { label: "unsigned int (32-bit)",  cName: "unsigned int",   bits: 32, signed: false, fmtDec: "%u",   fmtHex: "%08x" },
+        i64:    { label: "int64_t (64-bit)",       cName: "int64_t",        bits: 64, signed: true,  fmtDec: "%lld", fmtHex: "%016llx" },
+        u64:    { label: "size_t / uint64_t (64-bit)", cName: "size_t",     bits: 64, signed: false, fmtDec: "%zu",  fmtHex: "%016llx" }
+      };
+
+      const srcSelect = document.getElementById("srcType");
+      const dstSelect = document.getElementById("dstType");
+      const valInput = document.getElementById("valInput");
+      const samplesRow = document.getElementById("samplesRow");
+      const kindPill = document.getElementById("kindPill");
+      const srcHead = document.getElementById("srcHead");
+      const srcNum = document.getElementById("srcNum");
+      const srcHex = document.getElementById("srcHex");
+      const dstCard = document.getElementById("dstCard");
+      const dstHead = document.getElementById("dstHead");
+      const dstNum = document.getElementById("dstNum");
+      const dstHex = document.getElementById("dstHex");
+      const explainBanner = document.getElementById("explainBanner");
+      const lanesWrap = document.getElementById("lanesWrap");
+      const cascadeBody = document.getElementById("cascadeBody");
+
+      Object.entries(TYPES).forEach(([k, t]) => {
+        srcSelect.add(new Option(t.label, k));
+        dstSelect.add(new Option(t.label, k));
+      });
+
+      function mask(bits) { return (1n << BigInt(bits)) - 1n; }
+      function modPow(bits) { return 1n << BigInt(bits); }
+      function signBit(bits) { return 1n << BigInt(bits - 1); }
+      function toUnsigned(v, bits) {
+        const m = modPow(bits);
+        return ((v % m) + m) % m;
+      }
+      function toSigned(u, bits) {
+        return (u & signBit(bits)) !== 0n ? u - modPow(bits) : u;
+      }
+      function interpret(u, typeObj) {
+        return typeObj.signed ? toSigned(u, typeObj.bits) : u;
+      }
+      function fmtDec(v) {
+        const s = v < 0n ? "-" + (-v).toString() : v.toString();
+        const sign = s.startsWith("-") ? "-" : "";
+        const digits = s.replace("-", "").replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+        return sign + digits;
+      }
+      function fmtHex(u, bits) {
+        return "0x" + u.toString(16).toUpperCase().padStart(bits / 4, "0");
+      }
+      function parseInput(str) {
+        const s = str.trim().replace(/[,_]/g, "");
+        if (!s) return 0n;
+        try {
+          if (/^[+-]?0x[0-9a-f]+$/i.test(s)) {
+            return s.startsWith("-") ? -BigInt(s.slice(1)) : BigInt(s);
+          }
+          if (/^[+-]?\d+$/.test(s)) return BigInt(s);
+        } catch (e) { return 0n; }
+        return 0n;
+      }
+      function getBytes(u, bits) {
+        const n = bits / 8;
+        const arr = [];
+        for (let i = n - 1; i >= 0; i--) {
+          const b = Number((u >> BigInt(i * 8)) & 0xffn);
+          arr.push({ idx: i, val: b, bin: b.toString(2).padStart(8, "0"), hex: b.toString(16).toUpperCase().padStart(2, "0") });
+        }
+        return arr;
+      }
+
+      function render() {
+        const src = TYPES[srcSelect.value];
+        const dst = TYPES[dstSelect.value];
+        const raw = parseInput(valInput.value);
+
+        const srcU = toUnsigned(raw, src.bits);
+        const srcVal = interpret(srcU, src);
+
+        // C conversion rule: preserve numeric value srcVal, then convert modulo 2^dst.bits
+        const dstU = toUnsigned(srcVal, dst.bits);
+        const dstVal = interpret(dstU, dst);
+
+        const valueChanged = srcVal !== dstVal;
+        const signFlipped = (srcVal < 0n && dstVal >= 0n) || (srcVal >= 0n && dstVal < 0n);
+
+        srcHead.textContent = `Source (${src.cName}, ${src.bits}-bit)`;
+        srcNum.textContent = fmtDec(srcVal);
+        srcHex.textContent = `${fmtHex(srcU, src.bits)} (${src.bits} bits)`;
+
+        dstHead.textContent = `Target (${dst.cName}, ${dst.bits}-bit)`;
+        dstNum.textContent = fmtDec(dstVal);
+        dstHex.textContent = `${fmtHex(dstU, dst.bits)} (${dst.bits} bits)`;
+        dstCard.className = "val-card " + (valueChanged ? "alert" : "safe");
+
+        const srcBytes = getBytes(srcU, src.bits);
+        const dstBytes = getBytes(dstU, dst.bits);
+        const maxBytes = Math.max(srcBytes.length, dstBytes.length);
+        const srcMsbOne = (srcU & signBit(src.bits)) !== 0n;
+
+        if (dst.bits > src.bits) {
+          if (src.signed) {
+            kindPill.textContent = dst.signed ? "Sign Extension" : "Sign Extension -> Unsigned";
+            if (srcMsbOne && !dst.signed) {
+              explainBanner.className = "banner danger";
+              explainBanner.innerHTML =
+                `<strong>Sign Extension Trap!</strong> Because <code>${src.cName}</code> is signed and negative (MSB = 1), C first <strong>sign-extends</strong> with <code>1</code>s to ${dst.bits} bits, then reinterprets those bits as unsigned <code>${dst.cName}</code>: <strong>${fmtDec(srcVal)} &rarr; ${fmtDec(dstVal)}</strong>!`;
+            } else {
+              explainBanner.className = "banner success";
+              explainBanner.innerHTML =
+                `<strong>Value-Preserving Sign Extension:</strong> MSB (${srcMsbOne ? 1 : 0}) was replicated across the ${dst.bits - src.bits} new upper bits, keeping the exact value <strong>${fmtDec(dstVal)}</strong>.`;
+            }
+          } else {
+            kindPill.textContent = "Zero Extension";
+            explainBanner.className = "banner success";
+            explainBanner.innerHTML =
+              `<strong>Zero Extension:</strong> Because <code>${src.cName}</code> is unsigned, the ${dst.bits - src.bits} new upper bits are filled with <code>0</code>, preserving <strong>${fmtDec(dstVal)}</strong>.`;
+          }
+        } else if (dst.bits < src.bits) {
+          kindPill.textContent = "Narrowing / Truncation";
+          if (valueChanged) {
+            explainBanner.className = signFlipped ? "banner danger" : "banner warn";
+            explainBanner.innerHTML =
+              `<strong>Truncation ${signFlipped ? "& Sign Flip!" : "Loss!"}</strong> Dropping the upper ${src.bits - dst.bits} bits changed <strong>${fmtDec(srcVal)}</strong> into <strong>${fmtDec(dstVal)}</strong> (${fmtHex(dstU, dst.bits)}).`;
+          } else {
+            explainBanner.className = "banner success";
+            explainBanner.innerHTML =
+              `<strong>Lossless Narrowing:</strong> Discarded upper bits matched the target's sign/zero extension, so <strong>${fmtDec(dstVal)}</strong> stayed unchanged.`;
+          }
+        } else {
+          kindPill.textContent = src.signed === dst.signed ? "Same Type" : "Same-Width Sign Cast";
+          if (valueChanged) {
+            explainBanner.className = "banner danger";
+            explainBanner.innerHTML =
+              `<strong>Sign Conversion Flip!</strong> Same ${dst.bits} bits (${fmtHex(dstU, dst.bits)}), yet MSB = 1 shifts meaning by &plusmn;2<sup>${dst.bits}</sup>: <strong>${fmtDec(srcVal)} &rarr; ${fmtDec(dstVal)}</strong>.`;
+          } else {
+            explainBanner.className = "banner success";
+            explainBanner.innerHTML = `<strong>No Change:</strong> Both types interpret ${fmtHex(dstU, dst.bits)} as <strong>${fmtDec(dstVal)}</strong>.`;
+          }
+        }
+
+        // Build aligned right-to-left byte rows
+        const srcPad = maxBytes - srcBytes.length;
+        const dstPad = maxBytes - dstBytes.length;
+        let srcRow = `<div class="lane-row"><span class="lane-label">Source (${src.bits}b):</span>`;
+        for (let i = 0; i < srcPad; i++) srcRow += `<div class="byte-box ghost"></div>`;
+        srcBytes.forEach((b, idx) => {
+          const isDropped = dst.bits < src.bits && idx < (srcBytes.length - dstBytes.length);
+          const isBoundary = dst.bits < src.bits && idx === (srcBytes.length - dstBytes.length);
+          if (isBoundary) srcRow += `<div class="cut-divider" title="Truncation boundary"></div>`;
+          srcRow += `<div class="byte-box ${isDropped ? 'dropped' : 'kept'}"><div class="byte-bits">${b.bin.slice(0,4)} ${b.bin.slice(4)}</div><div class="byte-sub">B${b.idx}: 0x${b.hex}</div></div>`;
+        });
+        srcRow += `</div>`;
+
+        let dstRow = `<div class="lane-row"><span class="lane-label">Target (${dst.bits}b):</span>`;
+        for (let i = 0; i < dstPad; i++) dstRow += `<div class="byte-box ghost"></div>`;
+        dstBytes.forEach((b, idx) => {
+          let cls = "kept";
+          if (dst.bits > src.bits && idx < (dstBytes.length - srcBytes.length)) {
+            cls = (src.signed && srcMsbOne) ? "ext-one" : "ext-zero";
+          }
+          dstRow += `<div class="byte-box ${cls}"><div class="byte-bits">${b.bin.slice(0,4)} ${b.bin.slice(4)}</div><div class="byte-sub">B${b.idx}: 0x${b.hex}</div></div>`;
+        });
+        dstRow += `</div>`;
+
+        lanesWrap.innerHTML = srcRow + dstRow;
+
+        // Example 5 3-tier waterfall driven by low 32 bits of raw input
+        const u32 = toUnsigned(raw, 32);
+        const u16 = u32 & 0xffffn;
+        const u8  = u32 & 0xffn;
+        const s32 = toSigned(u32, 32);
+        const s16 = toSigned(u16, 16);
+        const s8  = toSigned(u8, 8);
+        const flip1 = (s32 < 0n && s16 >= 0n) || (s32 >= 0n && s16 < 0n);
+        const flip2 = (s16 < 0n && s8 >= 0n) || (s16 >= 0n && s8 < 0n);
+
+        cascadeBody.innerHTML = `
+          <tr>
+            <td><strong>Unsigned</strong></td>
+            <td class="mono">${fmtDec(u32)}<br><span style="color:var(--muted);font-size:0.78rem;">0x${u32.toString(16).toUpperCase().padStart(8,"0")}</span></td>
+            <td class="mono">${fmtDec(u16)}<br><span style="color:var(--muted);font-size:0.78rem;">0x${u16.toString(16).toUpperCase().padStart(4,"0")}</span></td>
+            <td class="mono">${fmtDec(u8)}<br><span style="color:var(--muted);font-size:0.78rem;">0x${u8.toString(16).toUpperCase().padStart(2,"0")}</span></td>
+          </tr>
+          <tr>
+            <td><strong>Signed</strong></td>
+            <td class="mono">${fmtDec(s32)}<br><span style="color:var(--muted);font-size:0.78rem;">0x${u32.toString(16).toUpperCase().padStart(8,"0")}</span></td>
+            <td class="mono">${fmtDec(s16)}${flip1 ? '<span class="flip-tag">SIGN FLIP!</span>' : ''}<br><span style="color:var(--muted);font-size:0.78rem;">0x${u16.toString(16).toUpperCase().padStart(4,"0")}</span></td>
+            <td class="mono">${fmtDec(s8)}${flip2 ? '<span class="flip-tag">SIGN FLIP!</span>' : ''}<br><span style="color:var(--muted);font-size:0.78rem;">0x${u8.toString(16).toUpperCase().padStart(2,"0")}</span></td>
+          </tr>
+        `;
+      }
+
+      function syncSampleChips() {
+        const cur = valInput.value.trim().toLowerCase();
+        samplesRow.querySelectorAll(".sample-chip").forEach(btn => {
+          btn.classList.toggle("active", btn.dataset.val.toLowerCase() === cur);
+        });
+      }
+
+      samplesRow.querySelectorAll(".sample-chip").forEach(btn => {
+        btn.addEventListener("click", () => {
+          valInput.value = btn.dataset.val;
+          syncSampleChips();
+          render();
+        });
+      });
+
+      [srcSelect, dstSelect].forEach(el => el.addEventListener("change", render));
+      valInput.addEventListener("input", () => {
+        syncSampleChips();
+        render();
+      });
+
+      srcSelect.value = "short";
+      dstSelect.value = "int";
+      valInput.value = "-32768";
+      syncSampleChips();
+      render();
+    })();
+  </script>
+</body>
+</html>

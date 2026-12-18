@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Signed vs. Unsigned Overlap Slider — Module 2</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --warn: #d97706;
+      --warn-soft: #fffbeb;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.5; -webkit-font-smoothing: antialiased;
+    }
+    .container { max-width: 1100px; margin: 0 auto; padding: 28px 24px 48px; }
+    h1 { margin: 0 0 6px; font-size: 1.6rem; letter-spacing: -0.02em; }
+    .subtitle { margin: 0 0 18px; color: var(--muted); font-size: 0.94rem; }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 20px 22px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04); margin-bottom: 16px;
+    }
+    .card-title {
+      margin: 0 0 12px; font-size: 1.02rem; font-weight: 700;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .controls-row {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px;
+    }
+    .toggle-group {
+      display: inline-flex; border: 1px solid var(--border); border-radius: 9px; overflow: hidden;
+    }
+    .toggle-btn {
+      border: none; background: var(--card); color: var(--muted);
+      padding: 7px 14px; font-size: 0.84rem; font-weight: 650; cursor: pointer;
+    }
+    .toggle-btn + .toggle-btn { border-left: 1px solid var(--border); }
+    .toggle-btn.active { background: var(--accent); color: #ffffff; }
+
+    .preset-row { display: flex; flex-wrap: wrap; gap: 7px; }
+    .preset-btn {
+      border: 1px solid var(--border); background: var(--bg); color: var(--text);
+      font-size: 0.8rem; font-weight: 600; padding: 6px 11px; border-radius: 8px; cursor: pointer;
+    }
+    .preset-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .preset-btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+
+    .slider-wrap { margin: 10px 0 14px; }
+    .slider-labels {
+      display: flex; justify-content: space-between; font-family: var(--mono);
+      font-size: 0.78rem; color: var(--muted); margin-bottom: 4px;
+    }
+    input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+
+    .bit-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+    .nibble {
+      display: inline-flex; gap: 4px; padding: 5px 7px; border-radius: 8px;
+      background: var(--bg); border: 1px solid var(--border);
+    }
+    .bit-btn {
+      width: 28px; height: 32px; border: 1.5px solid var(--border); border-radius: 6px;
+      background: var(--card); font-family: var(--mono); font-size: 0.92rem; font-weight: 700; cursor: pointer;
+    }
+    .bit-btn.one { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+    .bit-btn.msb { border-color: var(--danger); }
+    .bit-btn.msb.one { background: var(--danger); border-color: var(--danger); }
+
+    .status-banner {
+      border-radius: 10px; padding: 12px 15px; font-size: 0.9rem; font-weight: 600;
+      border: 1px solid var(--border); margin-bottom: 14px;
+    }
+    .status-banner.safe { background: var(--success-soft); border-color: #a7f3d0; color: #065f46; }
+    .status-banner.danger { background: var(--danger-soft); border-color: #fecaca; color: #991b1b; }
+
+    .stats-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+    .stat-box {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+    }
+    .stat-label { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--muted); }
+    .stat-val { font-family: var(--mono); font-size: 1.15rem; font-weight: 750; }
+
+    svg.track-svg { width: 100%; height: auto; display: block; touch-action: none; user-select: none; }
+    svg.track-svg.dragging { cursor: grabbing; }
+    .drag-handle { cursor: grab; }
+    .drag-handle:active { cursor: grabbing; }
+
+    @media (max-width: 740px) {
+      .stats-3 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <h1>Signed vs. Unsigned Overlap Slider</h1>
+    <p class="subtitle">
+      Scrub a single bit pattern across the <code>[-2<sup>N-1</sup>, +2<sup>N-1</sup>-1]</code> signed
+      and <code>[0, 2<sup>N</sup>-1]</code> unsigned tracks—safe when <code>MSB = 0</code>, flipped by &plusmn;2<sup>N</sup> when <code>MSB = 1</code>.
+    </p>
+
+    <section class="card">
+      <div class="controls-row">
+        <div>
+          <span style="font-size:0.8rem;font-weight:700;color:var(--muted);margin-right:8px;">Bit Width:</span>
+          <div class="toggle-group" id="widthGroup">
+            <button type="button" class="toggle-btn active" data-w="4">4-bit</button>
+            <button type="button" class="toggle-btn" data-w="8">8-bit</button>
+            <button type="button" class="toggle-btn" data-w="16">16-bit</button>
+          </div>
+        </div>
+        <div class="preset-row" id="presetRow">
+          <button type="button" class="preset-btn" data-preset="safe5">Safe (+5)</button>
+          <button type="button" class="preset-btn" data-preset="maxSafe">Max Safe (MSB=0)</button>
+          <button type="button" class="preset-btn active" data-preset="firstDanger">First Danger (MSB=1)</button>
+          <button type="button" class="preset-btn" data-preset="allOnes">All 1s (-1 &harr; UMAX)</button>
+          <button type="button" class="preset-btn" data-preset="ex6">16-bit 0x8080</button>
+        </div>
+      </div>
+
+      <div class="slider-wrap">
+        <div class="slider-labels">
+          <span>Bit Pattern 0x0</span>
+          <span id="midLabel">MSB Flips Here (0x8)</span>
+          <span id="maxLabel">0xF (15)</span>
+        </div>
+        <input id="patternSlider" type="range" min="0" max="15" value="8" aria-label="Bit pattern slider" />
+      </div>
+
+      <div id="bitRow" class="bit-row"></div>
+    </section>
+
+    <section class="card">
+      <div id="statusBanner" class="status-banner danger"></div>
+
+      <div class="stats-3">
+        <div class="stat-box">
+          <div class="stat-label">Raw Bit Pattern</div>
+          <div id="statBits" class="stat-val">0x8 (1000)</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Signed Interpretation</div>
+          <div id="statSigned" class="stat-val" style="color:var(--danger);">-8</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Unsigned Interpretation</div>
+          <div id="statUnsigned" class="stat-val" style="color:var(--accent);">8</div>
+        </div>
+      </div>
+
+      <svg id="trackSvg" class="track-svg" viewBox="0 0 840 190" role="img" aria-label="Aligned signed and unsigned number lines"></svg>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      let width = 4;
+      let pattern = 8;
+
+      const widthGroup = document.getElementById("widthGroup");
+      const presetRow = document.getElementById("presetRow");
+      const patternSlider = document.getElementById("patternSlider");
+      const midLabel = document.getElementById("midLabel");
+      const maxLabel = document.getElementById("maxLabel");
+      const bitRow = document.getElementById("bitRow");
+      const statusBanner = document.getElementById("statusBanner");
+      const statBits = document.getElementById("statBits");
+      const statSigned = document.getElementById("statSigned");
+      const statUnsigned = document.getElementById("statUnsigned");
+      const trackSvg = document.getElementById("trackSvg");
+
+      function pow2(w) { return 1 << w; }
+      function sMinVal(w) { return -(1 << (w - 1)); }
+      function sMaxVal(w) { return (1 << (w - 1)) - 1; }
+      function uMaxVal(w) { return (1 << w) - 1; }
+      function toSigned(u, w) { return u >= (1 << (w - 1)) ? u - (1 << w) : u; }
+      function fmtBin(u, w) { return u.toString(2).padStart(w, "0").replace(/(.{4})/g, "$1 ").trim(); }
+      function fmtHex(u, w) { return "0x" + u.toString(16).toUpperCase().padStart(w / 4, "0"); }
+
+      function setWidth(w) {
+        width = w;
+        const maxU = uMaxVal(w);
+        patternSlider.max = String(maxU);
+        if (pattern > maxU) pattern = maxU;
+        patternSlider.value = String(pattern);
+        midLabel.textContent = `MSB Flips Here (${fmtHex(1 << (w - 1), w)})`;
+        maxLabel.textContent = `${fmtHex(maxU, w)} (${maxU})`;
+        widthGroup.querySelectorAll(".toggle-btn").forEach(b => {
+          b.classList.toggle("active", Number(b.dataset.w) === width);
+        });
+      }
+
+      function renderBits() {
+        let html = `<span style="font-size:0.78rem;font-weight:700;color:var(--muted);">Toggle Bits:</span>`;
+        for (let hi = width - 1; hi >= 0; hi -= 4) {
+          html += `<div class="nibble">`;
+          for (let b = hi; b > hi - 4 && b >= 0; b--) {
+            const on = ((pattern >> b) & 1) === 1;
+            const isMsb = b === width - 1;
+            html += `<button type="button" class="bit-btn ${on ? 'one' : ''} ${isMsb ? 'msb' : ''}" data-bit="${b}" title="Bit ${b}${isMsb ? ' (MSB)' : ''}">${on ? 1 : 0}</button>`;
+          }
+          html += `</div>`;
+        }
+        bitRow.innerHTML = html;
+        bitRow.querySelectorAll(".bit-btn").forEach(btn => {
+          btn.addEventListener("click", () => {
+            presetRow.querySelectorAll(".preset-btn").forEach(b => b.classList.remove("active"));
+            const b = Number(btn.dataset.bit);
+            pattern = pattern ^ (1 << b);
+            patternSlider.value = String(pattern);
+            render();
+          });
+        });
+      }
+
+      function renderTrack(sVal, uVal) {
+        const sMin = sMinVal(width);
+        const sMax = sMaxVal(width);
+        const uMax = uMaxVal(width);
+        const half = 1 << (width - 1);
+        const mod = 1 << width;
+
+        // X coordinates span [sMin, uMax], width = 3 * half - 1
+        const padL = 44, padR = 44;
+        const usable = 840 - padL - padR;
+        const xOf = (mathV) => padL + ((mathV - sMin) / (uMax - sMin)) * usable;
+
+        const xSMin = xOf(sMin);
+        const xZero = xOf(0);
+        const xSMax = xOf(sMax);
+        const xUMinSafe = xOf(half);
+        const xUMax = xOf(uMax);
+        const xSVal = xOf(sVal);
+        const xUVal = xOf(uVal);
+        const msbOn = sVal < 0;
+
+        let svg = "";
+        // Background regions
+        svg += `<rect x="${xSMin}" y="22" width="${xZero - xSMin}" height="155" rx="6" fill="#fef2f2" opacity="0.85" />`;
+        svg += `<rect x="${xZero}" y="22" width="${xSMax - xZero}" height="155" rx="6" fill="#ecfdf5" opacity="0.95" />`;
+        svg += `<rect x="${xUMinSafe}" y="22" width="${xUMax - xUMinSafe}" height="155" rx="6" fill="#fef2f2" opacity="0.85" />`;
+
+        svg += `<text x="${(xSMin + xZero) / 2}" y="38" text-anchor="middle" font-size="11" font-weight="700" fill="#b91c1c">Signed-Only (MSB = 1)</text>`;
+        svg += `<text x="${(xZero + xSMax) / 2}" y="38" text-anchor="middle" font-size="11" font-weight="700" fill="#047857">SAFE OVERLAP (MSB = 0)</text>`;
+        svg += `<text x="${(xUMinSafe + xUMax) / 2}" y="38" text-anchor="middle" font-size="11" font-weight="700" fill="#b91c1c">Unsigned-Only (MSB = 1)</text>`;
+
+        // Top Track: Signed
+        const yTop = 76;
+        svg += `<text x="${padL}" y="${yTop - 12}" font-size="12" font-weight="700" fill="#0f172a">${width}-bit Signed [${sMin} .. +${sMax}]</text>`;
+        svg += `<line x1="${xSMin}" y1="${yTop}" x2="${xSMax}" y2="${yTop}" stroke="#334155" stroke-width="4" stroke-linecap="round" />`;
+        svg += `<line class="drag-handle" data-track="signed" x1="${xSMin}" y1="${yTop}" x2="${xSMax}" y2="${yTop}" stroke="transparent" stroke-width="26" />`;
+        svg += `<circle cx="${xSMin}" cy="${yTop}" r="4.5" fill="#334155" />`;
+        svg += `<circle cx="${xSMax}" cy="${yTop}" r="4.5" fill="#334155" />`;
+        svg += `<text x="${xSMin}" y="${yTop + 18}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#475569">${sMin}</text>`;
+        svg += `<text x="${xZero}" y="${yTop + 18}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#475569">0</text>`;
+        svg += `<text x="${xSMax}" y="${yTop + 18}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#475569">+${sMax}</text>`;
+
+        // Bottom Track: Unsigned
+        const yBot = 148;
+        svg += `<text x="${xZero}" y="${yBot - 12}" font-size="12" font-weight="700" fill="#0f172a">${width}-bit Unsigned [0 .. ${uMax}]</text>`;
+        svg += `<line x1="${xZero}" y1="${yBot}" x2="${xUMax}" y2="${yBot}" stroke="#334155" stroke-width="4" stroke-linecap="round" />`;
+        svg += `<line class="drag-handle" data-track="unsigned" x1="${xZero}" y1="${yBot}" x2="${xUMax}" y2="${yBot}" stroke="transparent" stroke-width="26" />`;
+        svg += `<circle cx="${xZero}" cy="${yBot}" r="4.5" fill="#334155" />`;
+        svg += `<circle cx="${xUMax}" cy="${yBot}" r="4.5" fill="#334155" />`;
+        svg += `<text x="${xZero}" y="${yBot + 18}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#475569">0</text>`;
+        svg += `<text x="${xUMinSafe}" y="${yBot + 18}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#475569">${half}</text>`;
+        svg += `<text x="${xUMax}" y="${yBot + 18}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#475569">${uMax}</text>`;
+
+        // Vertical zero divider
+        svg += `<line x1="${xZero}" y1="45" x2="${xZero}" y2="175" stroke="#94a3b8" stroke-dasharray="4 4" />`;
+
+        // Active connector & draggable dots
+        if (!msbOn) {
+          svg += `<line x1="${xSVal}" y1="${yTop}" x2="${xUVal}" y2="${yBot}" stroke="#059669" stroke-width="3" />`;
+          svg += `<circle class="drag-handle" data-track="signed" cx="${xSVal}" cy="${yTop}" r="14" fill="#059669" opacity="0.16" />`;
+          svg += `<circle class="drag-handle" data-track="signed" cx="${xSVal}" cy="${yTop}" r="9" fill="#059669" stroke="#ffffff" stroke-width="2.5" />`;
+          svg += `<circle class="drag-handle" data-track="unsigned" cx="${xUVal}" cy="${yBot}" r="14" fill="#059669" opacity="0.16" />`;
+          svg += `<circle class="drag-handle" data-track="unsigned" cx="${xUVal}" cy="${yBot}" r="9" fill="#059669" stroke="#ffffff" stroke-width="2.5" />`;
+          svg += `<rect x="${xSVal - 36}" y="${(yTop + yBot) / 2 - 12}" width="72" height="22" rx="11" fill="#059669" />`;
+          svg += `<text x="${xSVal}" y="${(yTop + yBot) / 2 + 3}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#ffffff">= ${uVal}</text>`;
+        } else {
+          const midX = (xSVal + xUVal) / 2;
+          svg += `<path d="M ${xSVal} ${yTop} C ${xSVal} ${(yTop+yBot)/2}, ${xUVal} ${(yTop+yBot)/2}, ${xUVal} ${yBot}" fill="none" stroke="#dc2626" stroke-width="3" stroke-dasharray="6 4" />`;
+          svg += `<circle class="drag-handle" data-track="signed" cx="${xSVal}" cy="${yTop}" r="14" fill="#dc2626" opacity="0.16" />`;
+          svg += `<circle class="drag-handle" data-track="signed" cx="${xSVal}" cy="${yTop}" r="9" fill="#dc2626" stroke="#ffffff" stroke-width="2.5" />`;
+          svg += `<circle class="drag-handle" data-track="unsigned" cx="${xUVal}" cy="${yBot}" r="14" fill="#dc2626" opacity="0.16" />`;
+          svg += `<circle class="drag-handle" data-track="unsigned" cx="${xUVal}" cy="${yBot}" r="9" fill="#dc2626" stroke="#ffffff" stroke-width="2.5" />`;
+          svg += `<rect x="${midX - 64}" y="${(yTop + yBot) / 2 - 12}" width="128" height="22" rx="11" fill="#dc2626" />`;
+          svg += `<text x="${midX}" y="${(yTop + yBot) / 2 + 3}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#ffffff">Shift = +/-${mod}</text>`;
+        }
+
+        trackSvg.innerHTML = svg;
+      }
+
+      function render() {
+        const sVal = toSigned(pattern, width);
+        const uVal = pattern;
+        const mod = 1 << width;
+        const msbOn = sVal < 0;
+
+        statBits.textContent = `${fmtHex(pattern, width)} (${fmtBin(pattern, width)})`;
+        statSigned.textContent = (sVal > 0 ? "+" : "") + sVal;
+        statSigned.style.color = msbOn ? "var(--danger)" : "var(--success)";
+        statUnsigned.textContent = String(uVal);
+        statUnsigned.style.color = msbOn ? "var(--danger)" : "var(--success)";
+
+        if (msbOn) {
+          statusBanner.className = "status-banner danger";
+          statusBanner.innerHTML =
+            `SIGN CONVERSION FLIP (<code>MSB = 1</code>): Unsigned <strong>${uVal}</strong> becomes Signed <strong>${sVal}</strong> (displacement of <strong>&plusmn;2<sup>${width}</sup> = &plusmn;${mod}</strong>).`;
+        } else {
+          statusBanner.className = "status-banner safe";
+          statusBanner.innerHTML =
+            `SAFE OVERLAP (<code>MSB = 0</code>): Value <strong>${uVal}</strong> is identical in both ${width}-bit Signed and Unsigned types!`;
+        }
+
+        renderBits();
+        renderTrack(sVal, uVal);
+      }
+
+      const presets = {
+        safe5: () => { pattern = Math.min(5, sMaxVal(width)); },
+        maxSafe: () => { pattern = sMaxVal(width); },
+        firstDanger: () => { pattern = 1 << (width - 1); },
+        allOnes: () => { pattern = uMaxVal(width); },
+        ex6: () => { setWidth(16); pattern = 0x8080; }
+      };
+
+      widthGroup.querySelectorAll(".toggle-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          presetRow.querySelectorAll(".preset-btn").forEach(b => b.classList.remove("active"));
+          setWidth(Number(btn.dataset.w));
+          render();
+        });
+      });
+
+      presetRow.querySelectorAll(".preset-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          presetRow.querySelectorAll(".preset-btn").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          presets[btn.dataset.preset]();
+          patternSlider.value = String(pattern);
+          render();
+        });
+      });
+
+      patternSlider.addEventListener("input", () => {
+        presetRow.querySelectorAll(".preset-btn").forEach(b => b.classList.remove("active"));
+        pattern = Number(patternSlider.value);
+        render();
+      });
+
+      // Direct mouse/touch dragging on the Signed & Unsigned SVG tracks
+      let activeDragTrack = null;
+
+      function updateFromPointer(clientX, track) {
+        const rect = trackSvg.getBoundingClientRect();
+        const svgX = ((clientX - rect.left) / rect.width) * 840;
+        const padL = 44, padR = 44;
+        const usable = 840 - padL - padR;
+        const sMin = sMinVal(width);
+        const sMax = sMaxVal(width);
+        const uMax = uMaxVal(width);
+        const mod = 1 << width;
+
+        const mathVal = Math.round(sMin + ((svgX - padL) / usable) * (uMax - sMin));
+        if (track === "signed") {
+          const clampedS = Math.max(sMin, Math.min(sMax, mathVal));
+          pattern = clampedS < 0 ? clampedS + mod : clampedS;
+        } else {
+          pattern = Math.max(0, Math.min(uMax, mathVal));
+        }
+        presetRow.querySelectorAll(".preset-btn").forEach(b => b.classList.remove("active"));
+        patternSlider.value = String(pattern);
+        render();
+      }
+
+      trackSvg.addEventListener("pointerdown", (e) => {
+        const handle = e.target.closest("[data-track]");
+        if (handle) {
+          activeDragTrack = handle.dataset.track;
+        } else {
+          const rect = trackSvg.getBoundingClientRect();
+          const svgY = ((e.clientY - rect.top) / rect.height) * 190;
+          activeDragTrack = svgY <= 112 ? "signed" : "unsigned";
+        }
+        trackSvg.classList.add("dragging");
+        trackSvg.setPointerCapture(e.pointerId);
+        updateFromPointer(e.clientX, activeDragTrack);
+      });
+
+      trackSvg.addEventListener("pointermove", (e) => {
+        if (!activeDragTrack) return;
+        updateFromPointer(e.clientX, activeDragTrack);
+      });
+
+      function endDrag(e) {
+        if (!activeDragTrack) return;
+        activeDragTrack = null;
+        trackSvg.classList.remove("dragging");
+        if (trackSvg.hasPointerCapture(e.pointerId)) {
+          trackSvg.releasePointerCapture(e.pointerId);
+        }
+      }
+      trackSvg.addEventListener("pointerup", endDrag);
+      trackSvg.addEventListener("pointercancel", endDrag);
+
+      setWidth(4);
+      presets.firstDanger();
+      patternSlider.value = String(pattern);
+      render();
+    })();
+  </script>
+</body>
+</html>
