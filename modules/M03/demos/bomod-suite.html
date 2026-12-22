@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Buffer Overflow Interactive Suite (BOMod)</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+      --c-purple: #9333ea;
+      --c-green:  #15803d;
+      --c-red:    #b91c1c;
+      --c-amber:  #b45309;
+      --c-blue:   #1d4ed8;
+      --c-teal:   #0f766e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 20px 24px 36px;
+    }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      background: #e2e8f0;
+      padding: 4px;
+      border-radius: 10px;
+      gap: 4px;
+      margin-bottom: 14px;
+    }
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.88rem;
+      font-weight: 700;
+      padding: 8px 16px;
+      border-radius: 7px;
+      cursor: pointer;
+      flex: 1 1 auto;
+      text-align: center;
+      transition: all 0.14s ease;
+      white-space: nowrap;
+    }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active {
+      background: var(--card);
+      color: var(--accent);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+    }
+
+    /* Main App Frame */
+    .app-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 22px 20px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+    }
+
+    /* Top Control Strip */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 14px;
+      margin-bottom: 16px;
+      border-bottom: 1.5px solid var(--border);
+    }
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn.primary:hover:not(:disabled) { background: #1d4ed8; color: #fff; }
+
+    .input-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+    }
+    .input-lbl {
+      font-size: 0.82rem;
+      font-weight: 750;
+      color: var(--muted);
+    }
+    .text-input {
+      border: 1.5px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 0.9rem;
+      font-weight: 750;
+      padding: 6px 10px;
+      border-radius: 8px;
+      width: 180px;
+    }
+    .text-input:focus { outline: none; border-color: var(--accent); }
+    .chip {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .chip:hover { border-color: var(--accent); color: var(--accent); }
+    .chip.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+
+    /* Classic BOMod 2-Column Stage */
+    .stage {
+      display: grid;
+      grid-template-columns: 1.08fr 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+    @media (max-width: 980px) {
+      .stage { grid-template-columns: 1fr; }
+    }
+
+    /* Left: Color-coded Source Code */
+    .code-pane {
+      font-family: var(--mono);
+      font-size: 0.94rem;
+      font-weight: 700;
+      line-height: 1.58;
+      padding: 6px 4px;
+      overflow-x: auto;
+    }
+    .cline {
+      display: block;
+      padding: 2px 10px;
+      border-radius: 5px;
+      white-space: pre;
+      min-height: 1.52em;
+    }
+    .c-default { color: #0f172a; }
+    .c-purple  { color: var(--c-purple); }
+    .c-green   { color: var(--c-green); }
+    .c-red     { color: var(--c-red); }
+    .c-amber   { color: var(--c-amber); }
+    .c-blue    { color: var(--c-blue); }
+
+    .cline.active.c-purple  { background: var(--c-purple); color: #fff; }
+    .cline.active.c-green   { background: var(--c-green);  color: #fff; }
+    .cline.active.c-red     { background: var(--c-red);    color: #fff; }
+    .cline.active.c-amber   { background: var(--c-amber);  color: #fff; }
+    .cline.active.c-blue    { background: var(--c-blue);   color: #fff; }
+    .cline.active.c-default { background: #0f172a;         color: #fff; }
+
+    /* Right: Console + 16x16 Memory Grid */
+    .right-pane {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .console-box {
+      border: 1.5px solid var(--border);
+      background: var(--bg);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-family: var(--mono);
+      font-size: 0.88rem;
+      font-weight: 700;
+      line-height: 1.45;
+      min-height: 92px;
+      color: var(--text);
+    }
+    .con-title {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 0.7rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .con-danger { color: var(--c-red); }
+    .con-ok { color: var(--c-green); }
+    .con-teal { color: var(--c-teal); }
+
+    /* Compact 16-Column Memory Grid + SVG Arrow Overlay */
+    .mem-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .mem-stage {
+      position: relative;
+      display: inline-block;
+    }
+    .mem-section-lbl {
+      grid-column: 1 / -1;
+      background: #e2e8f0;
+      color: #334155;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 0.7rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 3px 8px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .mem-gap-row {
+      grid-column: 1 / -1;
+      background: #f8fafc;
+      color: #94a3b8;
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-align: center;
+      padding: 4px 0;
+      letter-spacing: 0.08em;
+    }
+    .mem-grid {
+      display: grid;
+      grid-template-columns: 26px repeat(16, 29px);
+      gap: 1px;
+      background: #cbd5e1;
+      border: 1.5px solid #94a3b8;
+      border-radius: 8px;
+      overflow: hidden;
+      font-family: var(--mono);
+      user-select: none;
+    }
+    svg.arrow-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 5;
+      overflow: visible;
+    }
+    .mh {
+      background: #f1f5f9;
+      color: #475569;
+      font-size: 0.74rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 24px;
+    }
+    .mc {
+      background: #ffffff;
+      color: #0f172a;
+      font-size: 0.85rem;
+      font-weight: 800;
+      height: 27px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      transition: background 0.15s ease;
+    }
+    .mc.bg-purple { background: #a855f7; color: #0f172a; }
+    .mc.bg-green  { background: #22c55e; color: #0f172a; }
+    .mc.bg-red    { background: #dc2626; color: #ffffff; }
+    .mc.bg-amber  { background: #f59e0b; color: #0f172a; }
+    .mc.bg-blue   { background: #3b82f6; color: #ffffff; }
+    .mc.bg-teal   { background: #14b8a6; color: #0f172a; }
+    .mc.bg-smashed {
+      background: #ef4444 !important;
+      color: #ffffff !important;
+      outline: 2px solid #7f1d1d;
+      z-index: 2;
+    }
+    .mc.is-pc {
+      box-shadow: inset 0 0 0 2.5px #0f172a;
+      font-size: 1.05rem;
+      z-index: 3;
+    }
+    .mc.bg-red.is-pc, .mc.bg-blue.is-pc {
+      box-shadow: inset 0 0 0 2.5px #fef08a;
+      color: #fef08a;
+    }
+    .mc.is-new {
+      box-shadow: inset 0 0 0 2.5px #2563eb;
+      z-index: 2;
+    }
+
+    .mem-legend {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+      margin-top: 8px;
+      font-size: 0.76rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .mem-legend code {
+      font-family: var(--mono);
+      background: #f1f5f9;
+      padding: 1px 5px;
+      border-radius: 4px;
+      color: var(--text);
+      font-weight: 800;
+    }
+
+    /* Bottom Explanation Strip */
+    .hint-bar {
+      margin-top: 16px;
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: var(--accent-soft);
+      border: 1.5px solid #bfdbfe;
+      color: #1e3a8a;
+      font-size: 0.92rem;
+      font-weight: 650;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .hint-bar.danger { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
+    .hint-bar.ok     { background: #ecfdf5; border-color: #6ee7b7; color: #065f46; }
+    .hint-action {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: rgba(15, 23, 42, 0.08);
+      margin-right: 8px;
+      vertical-align: middle;
+    }
+    .step-counter {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      font-weight: 800;
+      background: rgba(255, 255, 255, 0.8);
+      padding: 3px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <!-- 5 BOMod Tabs -->
+    <div class="tabs" id="demoTabs" role="tablist">
+      <button type="button" class="tab-btn active" data-tab="jumps">1. Jumps</button>
+      <button type="button" class="tab-btn" data-tab="stacks">2. Stacks</button>
+      <button type="button" class="tab-btn" data-tab="spock">3. Spock</button>
+      <button type="button" class="tab-btn" data-tab="smasher">4. Smasher</button>
+      <button type="button" class="tab-btn" data-tab="stackguard">5. StackGuard</button>
+    </div>
+
+    <section class="app-card">
+      <!-- Top Toolbar -->
+      <div class="toolbar">
+        <div class="btn-group">
+          <button type="button" class="btn primary" id="btnPlay">Play</button>
+          <button type="button" class="btn" id="btnStop" disabled>Stop</button>
+          <button type="button" class="btn" id="btnBack">&larr; Step Back</button>
+          <button type="button" class="btn primary" id="btnStep">Step Forward &rarr;</button>
+          <button type="button" class="btn" id="btnReset">Reset</button>
+        </div>
+        <div class="input-group" id="inputGroup" style="display:none;"></div>
+      </div>
+
+      <!-- Classic BOMod 2-Column Stage -->
+      <div class="stage">
+        <div class="code-pane" id="codePane"></div>
+
+        <div class="right-pane">
+          <div class="console-box" id="consoleBox"></div>
+          <div class="mem-wrap">
+            <div class="mem-stage" id="memStage">
+              <div class="mem-grid" id="memGrid"></div>
+              <svg class="arrow-layer" id="arrowLayer"></svg>
+            </div>
+            <div class="mem-legend">
+              <span><code>*</code> Program Counter</span>
+              <span><code>X</code> Return Site</span>
+              <span><code>$</code> Return Ptr (&rarr; arrow)</span>
+              <span><code>@</code> Data Ptr (&rarr; arrow)</span>
+              <span><code>?</code> Canary</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Hint Bar -->
+      <div class="hint-bar" id="hintBar">
+        <span id="hintText"></span>
+        <span class="step-counter" id="stepCounter">Step 1 / 1</span>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      let activeTab = "jumps";
+      let stepIdx = 0;
+      let timer = null;
+
+      const userInputs = {
+        spock: "12345678T",
+        smasher: "AAAAAAAAAAD",
+        stackguard: "AAAAAAAAAAD"
+      };
+
+      const demoTabs = document.getElementById("demoTabs");
+      const btnPlay = document.getElementById("btnPlay");
+      const btnStop = document.getElementById("btnStop");
+      const btnBack = document.getElementById("btnBack");
+      const btnStep = document.getElementById("btnStep");
+      const btnReset = document.getElementById("btnReset");
+      const inputGroup = document.getElementById("inputGroup");
+      const codePane = document.getElementById("codePane");
+      const consoleBox = document.getElementById("consoleBox");
+      const memStage = document.getElementById("memStage");
+      const memGrid = document.getElementById("memGrid");
+      const arrowLayer = document.getElementById("arrowLayer");
+      const hintBar = document.getElementById("hintBar");
+      const hintText = document.getElementById("hintText");
+      const stepCounter = document.getElementById("stepCounter");
+
+      function stopPlay() {
+        if (timer) {
+          clearInterval(timer);
+          timer = null;
+        }
+        btnPlay.disabled = false;
+        btnStop.disabled = true;
+      }
+
+      function emptyMem() {
+        return Array.from({ length: 256 }, () => ({ bg: "", ch: "", pc: false, smashed: false, isNew: false }));
+      }
+      function fillRange(mem, start, end, bg, isNew = false) {
+        for (let i = start; i <= end; i++) {
+          mem[i].bg = bg;
+          if (isNew) mem[i].isNew = true;
+        }
+      }
+      function writeText(mem, start, str, bg, markSmashedFrom = -1) {
+        for (let i = 0; i < str.length && start + i < 256; i++) {
+          const idx = start + i;
+          mem[idx].ch = str[i];
+          if (bg) mem[idx].bg = bg;
+          if (markSmashedFrom >= 0 && idx >= markSmashedFrom) mem[idx].smashed = true;
+        }
+      }
+
+      /* ============================================================
+         1. JUMPS DEMO — Smooth Line-by-Line Call & Return Trace
+         ============================================================ */
+      const JUMPS_CODE = [
+        { t: "Subroutine C:",                      c: "c-amber"  }, // 0
+        { t: "  begin",                            c: "c-amber"  }, // 1
+        { t: "    Do some stuff",                  c: "c-amber"  }, // 2
+        { t: "  end;",                             c: "c-amber"  }, // 3
+        { t: "",                                   c: "c-default"}, // 4
+        { t: "Subroutine B:",                      c: "c-green"  }, // 5
+        { t: "  begin",                            c: "c-green"  }, // 6
+        { t: "    needs space for B's Locals",     c: "c-green"  }, // 7
+        { t: "    Call Subroutine C",              c: "c-green"  }, // 8
+        { t: "  end;",                             c: "c-green"  }, // 9
+        { t: "",                                   c: "c-default"}, // 10
+        { t: "Subroutine A:",                      c: "c-purple" }, // 11
+        { t: "  begin",                            c: "c-purple" }, // 12
+        { t: "    needs space for A's Locals",     c: "c-purple" }, // 13
+        { t: "    Call Subroutine B",              c: "c-purple" }, // 14
+        { t: "    Call Subroutine C",              c: "c-purple" }, // 15
+        { t: "  end;",                             c: "c-purple" }, // 16
+        { t: "",                                   c: "c-default"}, // 17
+        { t: "Start:",                             c: "c-red"    }, // 18
+        { t: "  begin",                            c: "c-red"    }, // 19
+        { t: "    Call Subroutine A",              c: "c-red"    }, // 20
+        { t: "  end;",                             c: "c-red"    }  // 21
+      ];
+
+      function buildJumps(s) {
+        // Code: Start (0x00..0x17 red), A (0x18..0x33 purple), B (0x34..0x4F green), C (0x50..0x67 amber)
+        const steps = [
+          { line: 19, pc: 0x06, rets: [], stack: [], tag: "START",
+            con: ["Program enters Start."],
+            hint: "Execution begins in Start (red code at 0x00–0x17). The star (*) is the Program Counter showing the exact instruction executing now." },
+          { line: 20, pc: 0x0A, rets: [0x0B], stack: [{ a: 0xC0, b: 0xC0, bg: "bg-red", ch: "$", nw: true }], tag: "CALL A",
+            con: ["Start: Call Subroutine A", "  -> Marks X at 0x0B (next instruction)", "  -> Pushes red '$' at 0xC0 pointing to X"],
+            hint: "Before jumping to A, the CPU marks X at the NEXT instruction (0x0B) and pushes a red '$' onto the stack (0xC0) so A knows where to return." },
+          { line: 12, pc: 0x18, rets: [0x0B], stack: [{ a: 0xC0, b: 0xC0, bg: "bg-red", ch: "$" }], tag: "ENTER A",
+            con: ["Jumped * into Subroutine A (0x18)."],
+            hint: "Now * jumps to the start of Subroutine A (purple, 0x18). Notice X stays waiting at 0x0B inside Start!" },
+          { line: 13, pc: 0x1E, rets: [0x0B], stack: [{ a: 0xC0, b: 0xC0, bg: "bg-red", ch: "$" }, { a: 0xC1, b: 0xC5, bg: "bg-purple", nw: true }], tag: "ALLOC A",
+            con: ["Subroutine A: reserved 5 bytes (0xC1–0xC5) for A's locals."],
+            hint: "Subroutine A allocates space for its local variables on the stack (purple cells 0xC1–0xC5) right after Start's return pointer." },
+          { line: 14, pc: 0x24, rets: [0x0B, 0x25], stack: [{ a: 0xC0, b: 0xC0, bg: "bg-red", ch: "$" }, { a: 0xC1, b: 0xC5, bg: "bg-purple" }, { a: 0xC6, b: 0xC6, bg: "bg-purple", ch: "$", nw: true }], tag: "CALL B",
+            con: ["Subroutine A: Call Subroutine B", "  -> Marks X at 0x25 (next line in A)", "  -> Pushes purple '$' at 0xC6"],
+            hint: "A is about to call B: it marks X at the next instruction in A (0x25) and pushes a purple '$' return pointer at 0xC6." },
+          { line: 6,  pc: 0x34, rets: [0x0B, 0x25], stack: [{ a: 0xC0, b: 0xC0, bg: "bg-red", ch: "$" }, { a: 0xC1, b: 0xC5, bg: "bg-purple" }, { a: 0xC6, b: 0xC6, bg: "bg-purple", ch: "$" }], tag: "ENTER B",
+            con: ["Jumped * into Subroutine B (0x34)."],
+            hint: "* jumps to the beginning of Subroutine B (green, 0x34), while two X markers wait in Start (0x0B) and A (0x25)." },
+          { line: 7,  pc: 0x3A, rets: [0x0B, 0x25], stack: [{ a: 0xC0, b: 0xC0, bg: "bg-red", ch: "$" }, { a: 0xC1, b: 0xC5, bg: "bg-purple" }, { a: 0xC6, b: 0xC6, bg: "bg-purple", ch: "$" }, { a: 0xC7, b: 0xCA, bg: "bg-green", nw: true }], tag: "ALLOC B",
+            con: ["Subroutine B: reserved 4 bytes (0xC7–0xCA) for B's locals."],
+            hint: "B allocates its own local variables on the stack (green cells 0xC7–0xCA)." },
+          { line: 8,  pc: 0x42, rets: [0x0B, 0x25, 0x43], stack: [{ a: 0xC0, b: 0xC0, bg: "bg-red", ch: "$" }, { a: 0xC1, b: 0xC5, bg: "bg-purple" }, { a: 0xC6, b: 0xC6, bg: "bg-purple", ch: "$" }, { a: 0xC7, b: 0xCA, bg: "bg-green" }, { a: 0xCB, b: 0xCB, bg: "bg-green", ch: "$", nw: true }], tag: "CALL C",
+            con: ["Subroutine B: Call Subroutine C", "  -> Marks X at 0x43 (end of B)", "  -> Pushes green '$' at 0xCB"],
+            hint: "B calls C: marks X at 0x43 and pushes a green '$' at 0xCB. We now have 3 nested calls stacked in LIFO order!" },
+          { line: 2,  pc: 0x56, rets: [0x0B, 0x25, 0x43], stack: [{ a: 0xC0, b: 0xC0, bg: "bg-red", ch: "$" }, { a: 0xC1, b: 0xC5, bg: "bg-purple" }, { a: 0xC6, b: 0xC6, bg: "bg-purple", ch: "$" }, { a: 0xC7, b: 0xCA, bg: "bg-green" }, { a: 0xCB, b: 0xCB, bg: "bg-green", ch: "$" }], tag: "RUN C",
+            con: ["Subroutine C: executing 'Do some stuff' (0x56)."],
+            hint: "* jumped into Subroutine C (amber, 0x56) and runs 'Do some stuff'." },
+          { line: 3,  pc: 0x62, rets: [0x0B, 0x25, 0x43], stack: [{ a: 0xC0, b: 0xC0, bg: "bg-red", ch: "$" }, { a: 0xC1, b: 0xC5, bg: "bg-purple" }, { a: 0xC6, b: 0xC6, bg: "bg-purple", ch: "$" }, { a: 0xC7, b: 0xCA, bg: "bg-green" }, { a: 0xCB, b: 0xCB, bg: "bg-green", ch: "$", nw: true }], tag: "RET C->B",
+            con: ["Subroutine C: end; -> reads green '$' at 0xCB to jump back to X (0x43)."],
+            hint: "C reached 'end;': it pops the top return pointer (green '$' at 0xCB) to find out where to resume!" },
+          { line: 9,  pc: 0x43, rets: [0x0B, 0x25], stack: [{ a: 0xC0, b: 0xC0, bg: "bg-red", ch: "$" }, { a: 0xC1, b: 0xC5, bg: "bg-purple" }, { a: 0xC6, b: 0xC6, bg: "bg-purple", ch: "$" }, { a: 0xC7, b: 0xCA, bg: "bg-green" }], tag: "IN B: end",
+            con: ["* landed right on X (0x43) in B! B now reaches 'end;'."],
+            hint: "* jumped right back to X (0x43) in B! B is also at 'end;', so next it frees B's locals (0xC7–0xCA) and pops purple '$' at 0xC6." },
+          { line: 15, pc: 0x25, rets: [0x0B], stack: [{ a: 0xC0, b: 0xC0, bg: "bg-red", ch: "$" }, { a: 0xC1, b: 0xC5, bg: "bg-purple" }], tag: "BACK IN A",
+            con: ["B freed its locals and returned * to X (0x25) in A.", "Next line in A: Call Subroutine C!"],
+            hint: "B's locals are freed and * resumed right at X (0x25) in A—which is the next statement: Call Subroutine C!" },
+          { line: 15, pc: 0x2B, rets: [0x0B, 0x2C], stack: [{ a: 0xC0, b: 0xC0, bg: "bg-red", ch: "$" }, { a: 0xC1, b: 0xC5, bg: "bg-purple" }, { a: 0xC6, b: 0xC6, bg: "bg-purple", ch: "$", nw: true }], tag: "CALL C",
+            con: ["Subroutine A: Call Subroutine C", "  -> Marks X at 0x2C (end of A)", "  -> Pushes purple '$' at 0xC6 (reusing slot!)"],
+            hint: "A calls C directly: marks X at 0x2C and pushes purple '$' at 0xC6 (reusing the space B freed!)." },
+          { line: 2,  pc: 0x56, rets: [0x0B, 0x2C], stack: [{ a: 0xC0, b: 0xC0, bg: "bg-red", ch: "$" }, { a: 0xC1, b: 0xC5, bg: "bg-purple" }, { a: 0xC6, b: 0xC6, bg: "bg-purple", ch: "$" }], tag: "RUN C",
+            con: ["Subroutine C: executing 'Do some stuff' (0x56) again."],
+            hint: "Same Subroutine C code runs again—this time purple '$' at 0xC6 will send it back to A (0x2C), not B!" },
+          { line: 16, pc: 0x2C, rets: [0x0B], stack: [{ a: 0xC0, b: 0xC0, bg: "bg-red", ch: "$" }, { a: 0xC1, b: 0xC5, bg: "bg-purple" }], tag: "IN A: end",
+            con: ["C popped purple '$' -> returned * to X (0x2C) in A.", "A reaches 'end;' -> will free locals & pop red '$'."],
+            hint: "C popped purple '$' and returned * to 0x2C in A. Now A finishes, frees 0xC1–0xC5, and pops red '$' (0xC0)." },
+          { line: 21, pc: 0x0B, rets: [], stack: [], tag: "DONE",
+            con: ["A returned * to X (0x0B) in Start.", "Stack is empty — program finished cleanly!"],
+            hint: "A popped red '$' and returned * right to X (0x0B) in Start. Every call matched its return and the stack is completely empty!" }
+        ];
+        const idx = Math.min(s, steps.length - 1);
+        const st = steps[idx];
+        const mem = emptyMem();
+        fillRange(mem, 0x00, 0x17, "bg-red");
+        fillRange(mem, 0x18, 0x33, "bg-purple");
+        fillRange(mem, 0x34, 0x4F, "bg-green");
+        fillRange(mem, 0x50, 0x67, "bg-amber");
+        st.rets.forEach((r) => { mem[r].ch = "X"; });
+        mem[st.pc].ch = "*"; mem[st.pc].pc = true;
+        st.stack.forEach((seg) => {
+          fillRange(mem, seg.a, seg.b, seg.bg, seg.nw);
+          if (seg.ch) mem[seg.a].ch = seg.ch;
+        });
+        // Draw arrow from top-most active '$' on stack -> its corresponding 'X' return site!
+        const arrows = [];
+        const dollarSlots = st.stack.filter((seg) => seg.ch === "$");
+        if (dollarSlots.length > 0 && st.rets.length > 0) {
+          const topDollar = dollarSlots[dollarSlots.length - 1];
+          const topRet = st.rets[st.rets.length - 1];
+          arrows.push({ from: topDollar.a, to: topRet, color: "#0f172a", label: "ret" });
+        }
+        return { code: JUMPS_CODE, line: st.line, mem, arrows, con: st.con, hint: st.hint, tag: st.tag, kind: idx === steps.length - 1 ? "ok" : "info", total: steps.length };
+      }
+
+      /* ============================================================
+         2. STACKS DEMO — Smooth Line-by-Line Value vs. Reference
+         ============================================================ */
+      const STACKS_CODE = [
+        { t: "void foo_1(char *p_my_parameter)",  c: "c-red"    }, // 0
+        { t: "{",                                 c: "c-red"    }, // 1
+        { t: "  *p_my_parameter = 'F';",          c: "c-red"    }, // 2
+        { t: "}",                                 c: "c-red"    }, // 3
+        { t: "void foo_2(char my_parameter)",     c: "c-purple" }, // 4
+        { t: "{",                                 c: "c-purple" }, // 5
+        { t: "  char my_local_variable = 'E';",   c: "c-purple" }, // 6
+        { t: "  my_parameter = 'V';",             c: "c-purple" }, // 7
+        { t: "  foo_1(&my_local_variable);",      c: "c-purple" }, // 8
+        { t: "}",                                 c: "c-purple" }, // 9
+        { t: "void foo_3(char my_parameter)",     c: "c-amber"  }, // 10
+        { t: "{",                                 c: "c-amber"  }, // 11
+        { t: "  char my_local_variable = 'Q';",   c: "c-amber"  }, // 12
+        { t: "  foo_2(my_local_variable);",       c: "c-amber"  }, // 13
+        { t: "  foo_1(&my_parameter);",           c: "c-amber"  }, // 14
+        { t: "}",                                 c: "c-amber"  }, // 15
+        { t: "void main()",                       c: "c-green"  }, // 16
+        { t: "{",                                 c: "c-green"  }, // 17
+        { t: "  foo_3('A');",                     c: "c-green"  }, // 18
+        { t: "}",                                 c: "c-green"  }  // 19
+      ];
+
+      function buildStacks(s) {
+        const steps = [
+          { line: 17, pc: 0x06, rets: [], cells: [], tag: "START",
+            con: ["Entering main()."],
+            hint: "Program starts in main() (green code at 0x00–0x13). Next line will call foo_3('A')." },
+          { line: 18, pc: 0x0A, rets: [0x0B], cells: [[0xC0,"A","bg-amber",true],[0xC1,"$","bg-green",true]], tag: "CALL foo_3",
+            con: ["main(): pushes argument 'A' (0xC0) & return pointer '$' (0xC1 -> X at 0x0B)."],
+            hint: "main() pushes the value 'A' at 0xC0, marks X at 0x0B, and pushes green '$' at 0xC1 before jumping to foo_3." },
+          { line: 12, pc: 0x1A, rets: [0x0B], cells: [[0xC0,"A","bg-amber"],[0xC1,"$","bg-green"],[0xC2,"Q","bg-amber",true]], tag: "foo_3 LOCAL",
+            con: ["foo_3(): allocates my_local_variable = 'Q' at 0xC2."],
+            hint: "* jumped into foo_3 (amber). It allocates its local variable 'Q' at 0xC2." },
+          { line: 13, pc: 0x22, rets: [0x0B, 0x23], cells: [[0xC0,"A","bg-amber"],[0xC1,"$","bg-green"],[0xC2,"Q","bg-amber"],[0xC3,"Q","bg-purple",true],[0xC4,"$","bg-amber",true]], tag: "CALL foo_2",
+            con: ["foo_3(): foo_2(my_local_variable) [Pass by VALUE]", "  -> Copies 'Q' to 0xC3 & pushes '$' at 0xC4 -> X (0x23)."],
+            hint: "Pass by VALUE: foo_3 copies 'Q' into a NEW slot (0xC3) for foo_2, marks X at 0x23, and pushes amber '$' at 0xC4." },
+          { line: 6,  pc: 0x36, rets: [0x0B, 0x23], cells: [[0xC0,"A","bg-amber"],[0xC1,"$","bg-green"],[0xC2,"Q","bg-amber"],[0xC3,"Q","bg-purple"],[0xC4,"$","bg-amber"],[0xC5,"E","bg-purple",true]], tag: "foo_2 LOCAL",
+            con: ["foo_2(): allocates my_local_variable = 'E' at 0xC5."],
+            hint: "* jumped into foo_2 (purple) and allocated its local variable 'E' at 0xC5." },
+          { line: 7,  pc: 0x3C, rets: [0x0B, 0x23], cells: [[0xC0,"A","bg-amber"],[0xC1,"$","bg-green"],[0xC2,"Q","bg-amber"],[0xC3,"V","bg-purple",true],[0xC4,"$","bg-amber"],[0xC5,"E","bg-purple"]], tag: "BY VALUE",
+            con: ["foo_2(): my_parameter = 'V'", "  -> 0xC3 changed 'Q' -> 'V'", "  -> 0xC2 (foo_3's local) is STILL 'Q'!"],
+            hint: "Because 'Q' was passed by VALUE, changing my_parameter (0xC3) to 'V' does NOT affect foo_3's local at 0xC2!" },
+          { line: 8,  pc: 0x42, rets: [0x0B, 0x23, 0x43], cells: [[0xC0,"A","bg-amber"],[0xC1,"$","bg-green"],[0xC2,"Q","bg-amber"],[0xC3,"V","bg-purple"],[0xC4,"$","bg-amber"],[0xC5,"E","bg-purple"],[0xC6,"@","bg-red",true],[0xC7,"$","bg-purple",true]], tag: "CALL foo_1",
+            con: ["foo_2(): foo_1(&my_local_variable) [Pass by REFERENCE]", "  -> Pushes address '@' (-> 0xC5) at 0xC6 & '$' at 0xC7."],
+            hint: "Pass by REFERENCE: foo_2 pushes the MEMORY ADDRESS '@' of 0xC5 at 0xC6 (not a copy of 'E'!), marks X at 0x43, and pushes purple '$'." },
+          { line: 2,  pc: 0x54, rets: [0x0B, 0x23, 0x43], cells: [[0xC0,"A","bg-amber"],[0xC1,"$","bg-green"],[0xC2,"Q","bg-amber"],[0xC3,"V","bg-purple"],[0xC4,"$","bg-amber"],[0xC5,"F","bg-purple",true],[0xC6,"@","bg-red"],[0xC7,"$","bg-purple"]], tag: "BY REF!",
+            con: ["foo_1(): *p_my_parameter = 'F'", "  -> Follows '@' to 0xC5 and overwrites 'E' -> 'F'!"],
+            hint: "foo_1 dereferences '@' (0xC6 -> 0xC5) and directly mutates foo_2's local variable from 'E' to 'F' across stack frames!" },
+          { line: 9,  pc: 0x43, rets: [0x0B, 0x23], cells: [[0xC0,"A","bg-amber"],[0xC1,"$","bg-green"],[0xC2,"Q","bg-amber"],[0xC3,"V","bg-purple"],[0xC4,"$","bg-amber"],[0xC5,"F","bg-purple"]], tag: "RET -> foo_2",
+            con: ["foo_1() returned * to X (0x43) in foo_2.", "foo_2() reaches '}' and will return to foo_3."],
+            hint: "foo_1 popped purple '$' and returned * to X (0x43) in foo_2. Next, foo_2 cleans up its frame and pops amber '$' (0xC4)." },
+          { line: 14, pc: 0x23, rets: [0x0B, 0x28], cells: [[0xC0,"A","bg-amber"],[0xC1,"$","bg-green"],[0xC2,"Q","bg-amber"],[0xC3,"@","bg-red",true],[0xC4,"$","bg-amber",true]], tag: "CALL foo_1",
+            con: ["Back in foo_3! Now calls foo_1(&my_parameter) [addr 0xC0].", "  -> Pushes '@' (-> 0xC0) at 0xC3 & '$' at 0xC4."],
+            hint: "Back at X (0x23) in foo_3! Now foo_3 passes the address of its own parameter (0xC0) to foo_1." },
+          { line: 2,  pc: 0x54, rets: [0x0B, 0x28], cells: [[0xC0,"F","bg-amber",true],[0xC1,"$","bg-green"],[0xC2,"Q","bg-amber"],[0xC3,"@","bg-red"],[0xC4,"$","bg-amber"]], tag: "BY REF!",
+            con: ["foo_1(): *p_my_parameter = 'F'", "  -> Follows '@' to 0xC0 and changes 'A' -> 'F'!"],
+            hint: "foo_1 follows '@' to 0xC0 and mutates foo_3's my_parameter from 'A' to 'F'!" },
+          { line: 19, pc: 0x0B, rets: [], cells: [], tag: "DONE",
+            con: ["foo_1 -> foo_3 -> main(). All stack frames unwound!"],
+            hint: "foo_1 returns to foo_3, foo_3 returns * to X (0x0B) in main(). Stack is cleanly empty!" }
+        ];
+        const idx = Math.min(s, steps.length - 1);
+        const st = steps[idx];
+        const mem = emptyMem();
+        fillRange(mem, 0x00, 0x13, "bg-green");
+        fillRange(mem, 0x14, 0x2F, "bg-amber");
+        fillRange(mem, 0x30, 0x4B, "bg-purple");
+        fillRange(mem, 0x4C, 0x5F, "bg-red");
+        st.rets.forEach((r) => { mem[r].ch = "X"; });
+        mem[st.pc].ch = "*"; mem[st.pc].pc = true;
+        st.cells.forEach(([addr, ch, bg, nw]) => { mem[addr].ch = ch; mem[addr].bg = bg; if (nw) mem[addr].isNew = true; });
+        const arrows = [];
+        // Show data pointer arrow (@ -> target variable!) when active
+        if (idx === 6 || idx === 7) arrows.push({ from: 0xC6, to: 0xC5, color: "#dc2626", dashed: true, label: "*p" });
+        else if (idx === 9 || idx === 10) arrows.push({ from: 0xC3, to: 0xC0, color: "#dc2626", dashed: true, label: "*p" });
+        // Show top return pointer arrow ($ -> X)
+        const dollarCells = st.cells.filter((c) => c[1] === "$");
+        if (dollarCells.length > 0 && st.rets.length > 0) {
+          arrows.push({ from: dollarCells[dollarCells.length - 1][0], to: st.rets[st.rets.length - 1], color: "#0f172a", label: "ret" });
+        }
+        return { code: STACKS_CODE, line: st.line, mem, arrows, con: st.con, hint: st.hint, tag: st.tag, kind: idx === steps.length - 1 ? "ok" : "info", total: steps.length };
+      }
+
+      /* ============================================================
+         3. SPOCK DEMO — Smooth Line-by-Line Variable Attack
+         ============================================================ */
+      const SPOCK_CODE = [
+        { t: "#include <stdio.h>",                    c: "c-default" }, // 0
+        { t: "#include <string.h>",                   c: "c-default" }, // 1
+        { t: "int check_password()",                  c: "c-green"   }, // 2
+        { t: "{",                                     c: "c-green"   }, // 3
+        { t: "  char correct_password = 'F';",        c: "c-green"   }, // 4
+        { t: "  char input[8];",                      c: "c-green"   }, // 5
+        { t: "  gets(input);",                        c: "c-green"   }, // 6
+        { t: "  if (!strcmp(input, \"SPOCKSUX\"))",   c: "c-green"   }, // 7
+        { t: "    correct_password = 'T';",           c: "c-green"   }, // 8
+        { t: "  return (correct_password == 'T');",   c: "c-green"   }, // 9
+        { t: "}",                                     c: "c-green"   }, // 10
+        { t: "void main()",                           c: "c-purple"  }, // 11
+        { t: "{",                                     c: "c-purple"  }, // 12
+        { t: "  puts(\"Enter Password:\");",          c: "c-purple"  }, // 13
+        { t: "  if (check_password())",               c: "c-purple"  }, // 14
+        { t: "    puts(\"Hello, Dr. Bones.\");",      c: "c-purple"  }, // 15
+        { t: "  else",                                c: "c-purple"  }, // 16
+        { t: "    puts(\"Access denied.\");",         c: "c-purple"  }, // 17
+        { t: "}",                                     c: "c-purple"  }  // 18
+      ];
+
+      function buildSpock(s) {
+        const inp = userInputs.spock;
+        const matched = inp === "SPOCKSUX";
+        const afterGetsFlag = inp.length >= 9 ? inp[8] : "F";
+        const finalFlag = matched ? "T" : afterGetsFlag;
+        const granted = finalFlag === "T";
+        const bypassed = !matched && granted;
+
+        const steps = [
+          { line: 13, pc: 0x0A, rets: [], stage: 0, tag: "MAIN",
+            hint: "main() prints 'Enter Password:' to the console." },
+          { line: 14, pc: 0x10, rets: [0x11], stage: 1, tag: "CALL",
+            hint: "main() calls check_password(): marks X at 0x11 and pushes purple '$' return pointer at 0xC9 so check_password knows where to return." },
+          { line: 4,  pc: 0x2A, rets: [0x11], stage: 2, tag: "ALLOC FLAG",
+            hint: "* jumped into check_password() (green). It initializes correct_password = 'F' at 0xC8." },
+          { line: 5,  pc: 0x30, rets: [0x11], stage: 3, tag: "ALLOC BUF",
+            hint: "check_password() reserves input[8] at 0xC0–0xC7 — sitting IMMEDIATELY before correct_password ('F') at 0xC8!" },
+          { line: 6,  pc: 0x36, rets: [0x11], stage: 4, tag: "gets()",
+            hint: inp.length > 8
+              ? `gets(input) has NO length check! Writing "${inp}" spills past 0xC7 and overwrites 0xC8 (correct_password) with '${inp[8]}'!`
+              : `gets(input) writes "${inp}" cleanly inside 0xC0–0xC7. 0xC8 (correct_password) remains 'F'.` },
+          { line: 7,  pc: 0x3E, rets: [0x11], stage: 5, tag: "strcmp()",
+            hint: matched
+              ? `strcmp("${inp}", "SPOCKSUX") == 0 (MATCH!) -> sets correct_password at 0xC8 to 'T'.`
+              : `strcmp("${inp}", "SPOCKSUX") != 0 (WRONG PASSWORD!) -> skips line 'correct_password = T'.` },
+          { line: 9,  pc: 0x46, rets: [0x11], stage: 6, tag: "RETURN",
+            hint: bypassed
+              ? "Even though strcmp() FAILED, 0xC8 already holds 'T' from the overflow! check_password() returns TRUE and pops '$' -> X (0x11)!"
+              : `check_password() checks 0xC8 ('${finalFlag}' == 'T') -> returns ${granted ? "TRUE" : "FALSE"} and pops '$' -> X (0x11).` },
+          { line: granted ? 15 : 17, pc: granted ? 0x16 : 0x1C, rets: [], stage: 7, tag: bypassed ? "BYPASS!" : "RESULT",
+            hint: bypassed
+              ? "AUTH BYPASS! * returned to X in main() and printed 'Hello, Dr. Bones.' without ever knowing the password!"
+              : (granted ? "Access granted legitimately." : "Access denied.") }
+        ];
+
+        const idx = Math.min(s, steps.length - 1);
+        const st = steps[idx];
+        const mem = emptyMem();
+        fillRange(mem, 0x00, 0x23, "bg-purple");
+        fillRange(mem, 0x24, 0x4F, "bg-green");
+        st.rets.forEach((r) => { mem[r].ch = "X"; });
+        mem[st.pc].ch = "*"; mem[st.pc].pc = true;
+
+        if (st.stage >= 1 && st.stage < 7) { mem[0xC9].bg = "bg-purple"; mem[0xC9].ch = "$"; if (st.stage === 1) mem[0xC9].isNew = true; }
+        if (st.stage >= 2 && st.stage < 7) { mem[0xC8].bg = "bg-amber"; mem[0xC8].ch = "F"; if (st.stage === 2) mem[0xC8].isNew = true; }
+        if (st.stage >= 3 && st.stage < 7) { fillRange(mem, 0xC0, 0xC7, "bg-green", st.stage === 3); }
+        if (st.stage >= 4 && st.stage < 7) {
+          writeText(mem, 0xC0, inp, "bg-green", 0xC8);
+          if (st.stage >= 5 && matched) { mem[0xC8].ch = "T"; mem[0xC8].bg = "bg-amber"; }
+        }
+
+        const con = ["Enter Password:"];
+        if (st.stage >= 4) con.push(`> ${inp}`);
+        if (st.stage >= 7) {
+          con.push(granted
+            ? `<span class="${bypassed ? "con-danger" : "con-ok"}">Hello, Dr. Bones.</span>`
+            : "Access denied.");
+        }
+        const arrows = [];
+        if (st.stage >= 1 && st.stage < 7) {
+          arrows.push({ from: 0xC9, to: 0x11, color: "#0f172a", label: "ret" });
+        }
+        return {
+          code: SPOCK_CODE, line: st.line, mem, arrows, con, hint: st.hint, tag: st.tag,
+          kind: (st.stage >= 4 && inp.length > 8 && !matched) ? "danger" : (st.stage === 7 ? "ok" : "info"),
+          total: steps.length,
+          presets: [
+            { label: "kirk (normal)", val: "kirk" },
+            { label: "12345678T (Bypass!)", val: "12345678T" },
+            { label: "SPOCKSUX (real pwd)", val: "SPOCKSUX" }
+          ]
+        };
+      }
+
+      /* ============================================================
+         4 & 5. SMASHER & STACKGUARD — Smooth Line-by-Line Trace
+         ============================================================ */
+      const SMASHER_CODE = [
+        { t: "#include <stdio.h>",                    c: "c-default" }, // 0
+        { t: "typedef char t_STRING[10];",            c: "c-default" }, // 1
+        { t: "",                                      c: "c-default" }, // 2
+        { t: "void get_string(t_STRING str)",         c: "c-green"   }, // 3
+        { t: "{",                                     c: "c-green"   }, // 4
+        { t: "  gets(str);",                          c: "c-green"   }, // 5
+        { t: "  puts(\"You entered:\");",             c: "c-green"   }, // 6
+        { t: "  puts(str);",                          c: "c-green"   }, // 7
+        { t: "}",                                     c: "c-green"   }, // 8
+        { t: "",                                      c: "c-default" }, // 9
+        { t: "void forbidden_function()",             c: "c-red"     }, // 10
+        { t: "{",                                     c: "c-red"     }, // 11
+        { t: "  puts(\"Oh, bother.\");",              c: "c-red"     }, // 12
+        { t: "}",                                     c: "c-red"     }, // 13
+        { t: "",                                      c: "c-default" }, // 14
+        { t: "void main()",                           c: "c-purple"  }, // 15
+        { t: "{",                                     c: "c-purple"  }, // 16
+        { t: "  t_STRING my_string = \"Hello.\";",    c: "c-purple"  }, // 17
+        { t: "  puts(\"Enter something:\");",         c: "c-purple"  }, // 18
+        { t: "  get_string(my_string);",              c: "c-purple"  }, // 19
+        { t: "}",                                     c: "c-purple"  }  // 20
+      ];
+
+      function buildSmasher(s, withCanary) {
+        const inp = userInputs[withCanary ? "stackguard" : "smasher"];
+        const canarySmashed = withCanary && inp.length >= 11;
+        const retChar = withCanary ? (inp.length >= 12 ? inp[11] : "$") : (inp.length >= 11 ? inp[10] : "$");
+        const retSmashed = withCanary ? inp.length >= 12 : inp.length >= 11;
+        const hijacked = !withCanary && retChar === "D";
+        const crashed = !withCanary && retSmashed && !hijacked;
+
+        const steps = [
+          { line: 17, pc: 0x0A, rets: [], stage: 0, tag: "MAIN",
+            hint: "main() allocates my_string[10] at 0xC0–0xC9 and initializes it with \"Hello.\"." },
+          { line: 18, pc: 0x12, rets: [], stage: 1, tag: "PROMPT",
+            hint: "main() prints 'Enter something:' to the console." },
+          { line: 19, pc: 0x1B, rets: [0x1C], stage: 2, tag: "CALL",
+            hint: withCanary
+              ? "main() calls get_string(): marks X at 0x1C, allocates str[10] (0xCA–0xD3), places StackGuard Canary '?' at 0xD4, and Return Pointer '$' at 0xD5!"
+              : "main() calls get_string(): marks X at 0x1C, allocates str[10] (0xCA–0xD3), and pushes purple '$' return pointer right next to it at 0xD4!" },
+          { line: 5,  pc: 0x2C, rets: [0x1C], stage: 3, tag: "gets()",
+            hint: canarySmashed
+              ? `gets(str) writes "${inp}" past 0xD3 and overwrites the StackGuard Canary '?' at 0xD4 with '${inp[10]}'!`
+              : (hijacked
+                  ? `gets(str) writes 10 'A's into 0xCA–0xD3, then spills 'D' (ASCII 0x44 = red forbidden_function!) right onto Return Pointer '$' at 0xD4!`
+                  : (crashed
+                      ? `gets(str) spilled into 0xD4 and overwrote Return Pointer '$' with '${retChar}' (0x${retChar.charCodeAt(0).toString(16).toUpperCase()})!`
+                      : `gets(str) wrote "${inp}" cleanly inside 0xCA–0xD3. Nothing past 0xD3 was touched.`)) },
+          { line: 6,  pc: 0x34, rets: [0x1C], stage: 4, tag: "puts()",
+            hint: "get_string() executes puts(\"You entered:\") — notice the program hasn't crashed or jumped yet because we haven't returned!" },
+          { line: 7,  pc: 0x3C, rets: [0x1C], stage: 5, tag: "puts(str)",
+            hint: "get_string() prints the string you entered. Next line is '}', where the return pointer is used!" },
+          { line: 8,  pc: 0x42, rets: [0x1C], stage: 6, tag: withCanary ? "CHECK ?" : "RET",
+            hint: canarySmashed
+              ? "At '}', BEFORE reading '$', StackGuard checks Canary '?' at 0xD4 -> CORRUPTED! Halting immediately (SIGABRT)!"
+              : (hijacked
+                  ? "At '}', get_string() reads 0xD4 expecting '$' (0x1C), but gets 'D' (0x44) — jumping * straight into red forbidden_function()!"
+                  : (crashed
+                      ? `At '}', get_string() tries to return to 0x${retChar.charCodeAt(0).toString(16).toUpperCase()} — invalid code address -> Segmentation fault!`
+                      : (withCanary ? "At '}', StackGuard verifies Canary '?' at 0xD4 is intact, then pops '$' to return * to X (0x1C)!" : "At '}', get_string() pops '$' at 0xD4 and jumps * right back to X (0x1C) in main()!"))) },
+          { line: canarySmashed ? 8 : (hijacked ? 12 : (crashed ? 8 : 20)),
+            pc: canarySmashed ? 0x42 : (hijacked ? 0x69 : (crashed ? 0x42 : 0x1C)),
+            rets: [], stage: 7, tag: canarySmashed ? "BLOCKED!" : (hijacked ? "HIJACKED!" : (crashed ? "CRASH!" : "DONE")),
+            hint: canarySmashed
+              ? "ATTACK PREVENTED! StackGuard terminated the program before forbidden_function() could ever execute."
+              : (hijacked
+                  ? "STACK SMASHED! * jumped into forbidden_function() (0x44) and printed 'Oh, bother.' — in a real exploit, this could be a root shell!"
+                  : (crashed
+                      ? `Program crashed (SIGSEGV) at 0x${retChar.charCodeAt(0).toString(16).toUpperCase()}.`
+                      : "* landed cleanly back on X (0x1C) in main(). Program finished safely!")) }
+        ];
+
+        const idx = Math.min(s, steps.length - 1);
+        const st = steps[idx];
+        const mem = emptyMem();
+        fillRange(mem, 0x00, 0x23, "bg-purple");
+        fillRange(mem, 0x24, 0x43, "bg-green");
+        fillRange(mem, 0x44, 0x69, "bg-red");
+        st.rets.forEach((r) => { mem[r].ch = "X"; });
+        mem[st.pc].ch = "*"; mem[st.pc].pc = true;
+
+        fillRange(mem, 0xC0, 0xC9, "bg-purple", st.stage === 0);
+        writeText(mem, 0xC0, "Hello.", "bg-purple");
+
+        if (st.stage >= 2) {
+          fillRange(mem, 0xCA, 0xD3, "bg-green", st.stage === 2);
+          if (withCanary) {
+            mem[0xD4].bg = "bg-teal"; mem[0xD4].ch = "?"; if (st.stage === 2) mem[0xD4].isNew = true;
+            mem[0xD5].bg = "bg-purple"; mem[0xD5].ch = "$"; if (st.stage === 2) mem[0xD5].isNew = true;
+          } else {
+            mem[0xD4].bg = "bg-purple"; mem[0xD4].ch = "$"; if (st.stage === 2) mem[0xD4].isNew = true;
+          }
+        }
+        if (st.stage >= 3) {
+          writeText(mem, 0xCA, inp, "bg-green", 0xD4);
+          if (retSmashed && !withCanary) mem[0xD4].bg = "bg-purple";
+        }
+
+        const con = [];
+        if (st.stage >= 1) con.push("Enter something:");
+        if (st.stage >= 3) con.push(`> ${inp}`);
+        if (st.stage >= 4) con.push("You entered:");
+        if (st.stage >= 5) con.push(inp);
+        if (st.stage >= 6 && canarySmashed) {
+          con.push(`<span class="con-teal">*** StackGuard: Canary '?' corrupted! Program halted. ***</span>`);
+        } else if (st.stage >= 7 && hijacked) {
+          con.push(`<span class="con-danger">Oh, bother.</span>`);
+        } else if (st.stage >= 7 && crashed) {
+          con.push(`<span class="con-danger">Segmentation fault (jumped to 0x${retChar.charCodeAt(0).toString(16).toUpperCase()})</span>`);
+        } else if (st.stage >= 7) {
+          con.push(`<span class="con-ok">Returned cleanly to main().</span>`);
+        }
+
+        const presets = withCanary ? [
+          { label: "World (safe)", val: "World" },
+          { label: "AAAAAAAAAAD (Blocked!)", val: "AAAAAAAAAAD" },
+          { label: "AAAAAAAAAADD (Blocked!)", val: "AAAAAAAAAADD" }
+        ] : [
+          { label: "World (safe)", val: "World" },
+          { label: "AAAAAAAAAAD (Hijack -> 0x44!)", val: "AAAAAAAAAAD" },
+          { label: "AAAAAAAAAAA (Crash)", val: "AAAAAAAAAAA" }
+        ];
+
+        const kind = (st.stage >= 6 && canarySmashed) ? "ok"
+          : ((st.stage >= 3 && (hijacked || crashed)) || (st.stage >= 3 && canarySmashed) ? "danger"
+          : (st.stage === 7 ? "ok" : "info"));
+
+        const arrows = [];
+        if (st.stage >= 2) {
+          const retSlot = withCanary ? 0xD5 : 0xD4;
+          if (!withCanary && st.stage >= 3 && hijacked) {
+            // Arrow snaps straight from smashed 'D' at 0xD4 to forbidden_function at 0x44!
+            arrows.push({ from: 0xD4, to: 0x44, color: "#dc2626", label: "0x44 ('D')!" });
+          } else if (st.stage < 7 && !canarySmashed && !crashed) {
+            arrows.push({ from: retSlot, to: 0x1C, color: "#0f172a", label: "ret" });
+          }
+        }
+
+        return { code: SMASHER_CODE, line: st.line, mem, arrows, con, hint: st.hint, tag: st.tag, kind, total: steps.length, presets };
+      }
+
+      /* ============================================================
+         RENDERER
+         ============================================================ */
+      function renderMemGrid(mem, arrows) {
+        const hexDigits = "0123456789ABCDEF";
+        let html = `<div class="mem-section-lbl"><span>Code Memory (.text)</span><span>0x00 &ndash; 0x6F</span></div>`;
+        html += `<div class="mh"></div>`;
+        for (let c = 0; c < 16; c++) html += `<div class="mh">${hexDigits[c]}</div>`;
+
+        const renderRows = (startR, endR) => {
+          for (let r = startR; r <= endR; r++) {
+            html += `<div class="mh">${hexDigits[r]}</div>`;
+            for (let c = 0; c < 16; c++) {
+              const addr = r * 16 + c;
+              const cell = mem[addr];
+              const cls = [
+                "mc",
+                cell.bg,
+                cell.pc ? "is-pc" : "",
+                cell.isNew ? "is-new" : "",
+                cell.smashed ? "bg-smashed" : ""
+              ].filter(Boolean).join(" ");
+              html += `<div class="${cls}" data-addr="${addr}" title="0x${hexDigits[r]}${hexDigits[c]}">${cell.ch}</div>`;
+            }
+          }
+        };
+
+        renderRows(0, 6);
+        html += `<div class="mem-gap-row">&middot;&middot;&middot; unused memory (0x70 &ndash; 0xBF) &middot;&middot;&middot;</div>`;
+        html += `<div class="mem-section-lbl"><span>Stack Memory (Variables &amp; Return Pointers)</span><span>0xC0 &ndash; 0xDF</span></div>`;
+        renderRows(12, 13);
+        memGrid.innerHTML = html;
+
+        // Draw crisp SVG curved arrows directly between exact cell centers
+        const stageRect = memStage.getBoundingClientRect();
+        const defs = `
+          <defs>
+            <marker id="ah-dark" markerWidth="8" markerHeight="8" refX="6.5" refY="3.5" orient="auto">
+              <polygon points="0 0, 8 3.5, 0 7" fill="#0f172a" />
+            </marker>
+            <marker id="ah-red" markerWidth="8" markerHeight="8" refX="6.5" refY="3.5" orient="auto">
+              <polygon points="0 0, 8 3.5, 0 7" fill="#dc2626" />
+            </marker>
+          </defs>
+        `;
+        let paths = defs;
+        (arrows || []).forEach((a) => {
+          const fromEl = memGrid.querySelector(`[data-addr="${a.from}"]`);
+          const toEl = memGrid.querySelector(`[data-addr="${a.to}"]`);
+          if (!fromEl || !toEl) return;
+          const r1 = fromEl.getBoundingClientRect();
+          const r2 = toEl.getBoundingClientRect();
+          const x1 = r1.left - stageRect.left + r1.width / 2;
+          const y1 = r1.top - stageRect.top + (r1.top > r2.top ? 2 : r1.height - 2);
+          const x2 = r2.left - stageRect.left + r2.width / 2;
+          const y2 = r2.top - stageRect.top + (r1.top > r2.top ? r2.height - 2 : 2);
+
+          // Same-row pointer arrow (e.g., @ -> variable on stack): arc cleanly above/below!
+          let d, lx, ly;
+          if (Math.abs(r1.top - r2.top) < 5) {
+            const sy = r1.top - stageRect.top + r1.height;
+            const arcY = sy + 24;
+            d = `M ${x1} ${sy} Q ${(x1 + x2) / 2} ${arcY}, ${x2} ${sy + 2}`;
+            lx = (x1 + x2) / 2;
+            ly = arcY - 2;
+          } else {
+            const cx = Math.min(stageRect.width - 14, Math.max(14, (x1 + x2) / 2 + 34));
+            const cy = (y1 + y2) / 2;
+            d = `M ${x1} ${y1} Q ${cx} ${cy}, ${x2} ${y2}`;
+            lx = (x1 + 2 * cx + x2) / 4;
+            ly = (y1 + 2 * cy + y2) / 4;
+          }
+
+          const marker = a.color === "#dc2626" ? "url(#ah-red)" : "url(#ah-dark)";
+          const dash = a.dashed ? `stroke-dasharray="5 3"` : "";
+          paths += `<path d="${d}" fill="none" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round" opacity="0.85" />`;
+          paths += `<path d="${d}" fill="none" stroke="${a.color}" stroke-width="2.4" ${dash} stroke-linecap="round" marker-end="${marker}" />`;
+          if (a.label) {
+            const w = Math.max(34, a.label.length * 6.8 + 14);
+            paths += `<rect x="${lx - w / 2}" y="${ly - 9}" width="${w}" height="17" rx="8" fill="${a.color}" />`;
+            paths += `<text x="${lx}" y="${ly + 3}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" font-weight="800" fill="#ffffff">${a.label}</text>`;
+          }
+        });
+        arrowLayer.innerHTML = paths;
+      }
+
+      function render() {
+        demoTabs.querySelectorAll(".tab-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.tab === activeTab);
+        });
+
+        let state;
+        if (activeTab === "jumps") state = buildJumps(stepIdx);
+        else if (activeTab === "stacks") state = buildStacks(stepIdx);
+        else if (activeTab === "spock") state = buildSpock(stepIdx);
+        else if (activeTab === "smasher") state = buildSmasher(stepIdx, false);
+        else state = buildSmasher(stepIdx, true);
+
+        if (stepIdx >= state.total) stepIdx = state.total - 1;
+
+        btnBack.disabled = stepIdx <= 0;
+        btnStep.disabled = stepIdx >= state.total - 1;
+
+        // Input controls (preserve focus when typing)
+        if (state.presets) {
+          inputGroup.style.display = "flex";
+          const curVal = userInputs[activeTab];
+          const existing = document.getElementById("demoInput");
+          if (!existing || existing.dataset.tab !== activeTab) {
+            inputGroup.innerHTML =
+              `<span class="input-lbl">Input:</span>` +
+              `<input type="text" id="demoInput" data-tab="${activeTab}" class="text-input" value="${curVal.replace(/"/g, "&quot;")}" />` +
+              state.presets.map((p) => `<button type="button" class="chip ${p.val === curVal ? "active" : ""}" data-val="${p.val.replace(/"/g, "&quot;")}">${p.label}</button>`).join("");
+
+            const inp = document.getElementById("demoInput");
+            inp.addEventListener("input", () => {
+              userInputs[activeTab] = inp.value;
+              render();
+            });
+            inputGroup.querySelectorAll(".chip").forEach((chip) => {
+              chip.addEventListener("click", () => {
+                userInputs[activeTab] = chip.dataset.val;
+                document.getElementById("demoInput").value = chip.dataset.val;
+                render();
+              });
+            });
+          } else {
+            if (document.activeElement !== existing) existing.value = curVal;
+            inputGroup.querySelectorAll(".chip").forEach((chip) => {
+              chip.classList.toggle("active", chip.dataset.val === curVal);
+            });
+          }
+        } else {
+          inputGroup.style.display = "none";
+          inputGroup.innerHTML = "";
+        }
+
+        // Render code pane
+        codePane.innerHTML = state.code.map((l, i) =>
+          `<span class="cline ${l.c} ${i === state.line ? "active" : ""}">${l.t || " "}</span>`
+        ).join("");
+
+        // Render console
+        consoleBox.innerHTML = `<div class="con-title">Console Output</div>` + (state.con.length ? state.con.join("<br>") : "<span style='color:#94a3b8;'>—</span>");
+
+        // Render compact 16-column memory grid + pointer arrows
+        renderMemGrid(state.mem, state.arrows);
+
+        // Render bottom hint bar
+        hintBar.className = "hint-bar" + (state.kind !== "info" ? " " + state.kind : "");
+        hintText.innerHTML = `<span class="hint-action">${state.tag}</span>${state.hint}`;
+        stepCounter.textContent = `Step ${stepIdx + 1} / ${state.total}`;
+      }
+
+      demoTabs.addEventListener("click", (e) => {
+        const btn = e.target.closest(".tab-btn");
+        if (!btn) return;
+        stopPlay();
+        activeTab = btn.dataset.tab;
+        stepIdx = 0;
+        render();
+      });
+
+      btnStep.addEventListener("click", () => { stopPlay(); stepIdx++; render(); });
+      btnBack.addEventListener("click", () => { stopPlay(); if (stepIdx > 0) stepIdx--; render(); });
+      btnReset.addEventListener("click", () => { stopPlay(); stepIdx = 0; render(); });
+      btnPlay.addEventListener("click", () => {
+        stopPlay();
+        if (btnStep.disabled) stepIdx = 0;
+        btnPlay.disabled = true;
+        btnStop.disabled = false;
+        render();
+        timer = setInterval(() => {
+          if (!btnStep.disabled) {
+            stepIdx++;
+            render();
+          } else {
+            stopPlay();
+          }
+        }, 1800);
+      });
+      btnStop.addEventListener("click", stopPlay);
+      window.addEventListener("resize", render);
+
+      render();
+    })();
+  </script>
+</body>
+</html>

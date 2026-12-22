@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stack Registers (%ebp &amp; %esp) and Variable Referencing</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --warn: #d97706;
+      --warn-soft: #fffbeb;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container {
+      max-width: 1420px;
+      margin: 0 auto;
+      padding: 26px 28px 48px;
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.55rem;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+    code {
+      font-family: var(--mono);
+      font-size: 0.88em;
+      background: #f1f5f9;
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    .preset-btns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 0.82rem;
+      font-weight: 700;
+      padding: 7px 13px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.12s ease;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn.primary:hover:not(:disabled) { background: #1d4ed8; color: #fff; }
+    .btn.warn { border-color: #fcd34d; background: var(--warn-soft); color: #92400e; }
+    .btn.warn:hover:not(:disabled) { border-color: var(--warn); background: #fef3c7; color: #78350f; }
+
+    /* Main 2-column workspace */
+    .workspace {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 960px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 22px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+      margin-bottom: 16px;
+    }
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .card-title {
+      margin: 0;
+      font-size: 1.02rem;
+      font-weight: 750;
+    }
+
+    /* Controls Bar inside Stack Card */
+    .stack-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 14px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .ctrl-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+    }
+    .val-input {
+      width: 68px;
+      padding: 6px 9px;
+      border: 1.5px solid var(--border);
+      border-radius: 8px;
+      font-family: var(--mono);
+      font-size: 0.88rem;
+      font-weight: 750;
+      background: var(--bg);
+      color: var(--text);
+      text-align: center;
+    }
+    .val-input:focus { outline: none; border-color: var(--accent); background: #fff; }
+
+    /* Stack Diagram */
+    .stack-stage {
+      display: grid;
+      grid-template-columns: 96px 1fr;
+      gap: 12px;
+      align-items: stretch;
+    }
+    .growth-rail {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 0;
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      font-weight: 750;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .growth-line {
+      flex: 1;
+      width: 3px;
+      background: linear-gradient(180deg, #94a3b8, #0f172a);
+      margin: 6px 0;
+      position: relative;
+      border-radius: 2px;
+    }
+    .growth-line::after {
+      content: "";
+      position: absolute;
+      bottom: -2px;
+      left: 50%;
+      transform: translateX(-50%);
+      border-left: 6px solid transparent;
+      border-right: 6px solid transparent;
+      border-top: 9px solid #0f172a;
+    }
+    .growth-text {
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #92400e;
+      background: var(--warn-soft);
+      border: 1px solid #fde68a;
+      padding: 8px 4px;
+      border-radius: 6px;
+      margin: 6px 0;
+    }
+
+    .slots-col {
+      display: grid;
+      gap: 8px;
+    }
+    .slot-row {
+      display: grid;
+      grid-template-columns: 92px 110px 1fr 92px;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+    }
+    @media (max-width: 640px) {
+      .slot-row { grid-template-columns: 74px 95px 1fr 74px; gap: 6px; }
+    }
+
+    .ptr-slot {
+      display: flex;
+      align-items: center;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .ptr-slot.left { justify-content: flex-end; }
+    .ptr-slot.right { justify-content: flex-start; }
+    .ptr-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      border-radius: 7px;
+      font-size: 0.78rem;
+      font-weight: 800;
+    }
+    .ptr-badge.ebp {
+      background: var(--danger-soft);
+      border: 1.5px solid #fca5a5;
+      color: var(--danger);
+    }
+    .ptr-badge.esp {
+      background: var(--accent-soft);
+      border: 1.5px solid #93c5fd;
+      color: var(--accent);
+    }
+
+    .slot-addr {
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--muted);
+      text-align: right;
+      white-space: nowrap;
+    }
+    .slot-box {
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      background: var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      transition: all 0.16s ease;
+      min-height: 46px;
+    }
+    .slot-box.in-frame {
+      background: #ecfdf5;
+      border-color: #34d399;
+    }
+    .slot-box.above-frame {
+      background: #f8fafc;
+      border-color: #cbd5e1;
+    }
+    .slot-box.popped {
+      background: #f8fafc;
+      border-style: dashed;
+      border-color: #cbd5e1;
+      opacity: 0.52;
+    }
+    .slot-box.highlighted {
+      border-color: var(--accent) !important;
+      background: var(--accent-soft) !important;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
+      opacity: 1 !important;
+    }
+    .slot-val {
+      font-family: var(--mono);
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--danger);
+    }
+    .slot-box.popped .slot-val { color: #94a3b8; }
+    .slot-box.empty .slot-val { color: #cbd5e1; font-size: 0.85rem; font-weight: 600; }
+    .slot-tag {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .reg-legend {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+    .reg-card {
+      border-radius: 10px;
+      padding: 10px 13px;
+      font-size: 0.81rem;
+      border: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .reg-card.ebp-card { background: var(--danger-soft); border-color: #fecaca; }
+    .reg-card.esp-card { background: var(--accent-soft); border-color: #bfdbfe; }
+    .reg-card strong { font-family: var(--mono); }
+    .reg-addr-val {
+      font-family: var(--mono);
+      font-size: 0.9rem;
+      font-weight: 800;
+      margin-top: 2px;
+      display: block;
+    }
+
+    /* Right Column: Notation + Table */
+    .notation-box {
+      background: var(--success-soft);
+      border: 1.5px solid #a7f3d0;
+      border-radius: 10px;
+      padding: 12px 15px;
+      margin-bottom: 14px;
+      font-size: 0.86rem;
+    }
+    .notation-box h3 {
+      margin: 0 0 6px;
+      font-size: 0.88rem;
+      font-weight: 800;
+      color: #065f46;
+    }
+    .notation-box ul {
+      margin: 0;
+      padding-left: 18px;
+      color: #064e3b;
+    }
+    .notation-box li + li { margin-top: 3px; }
+    .notation-box code {
+      background: rgba(255, 255, 255, 0.75);
+      color: var(--danger);
+      font-weight: 800;
+    }
+
+    .chaos-banner {
+      display: none;
+      background: var(--warn-soft);
+      border: 1.5px solid #fcd34d;
+      color: #92400e;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 0.84rem;
+      font-weight: 650;
+      margin-bottom: 14px;
+    }
+    .chaos-banner.show { display: block; }
+
+    table.ref-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    table.ref-table th {
+      text-align: left;
+      background: #0f172a;
+      color: #ffffff;
+      font-size: 0.78rem;
+      font-weight: 750;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 9px 14px;
+    }
+    table.ref-table th:first-child { border-radius: 8px 0 0 0; }
+    table.ref-table th:last-child { border-radius: 0 8px 0 0; }
+    table.ref-table td {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      font-family: var(--mono);
+      font-weight: 700;
+    }
+    table.ref-table tbody tr {
+      cursor: pointer;
+      transition: background 0.12s ease;
+    }
+    table.ref-table tbody tr:hover,
+    table.ref-table tbody tr.active-row {
+      background: var(--accent-soft);
+    }
+    table.ref-table tbody tr:last-child td { border-bottom: none; }
+    .expr-kind {
+      display: inline-block;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 999px;
+      margin-left: 8px;
+      vertical-align: middle;
+    }
+    .expr-kind.addr { background: #e2e8f0; color: #334155; }
+    .expr-kind.deref { background: var(--accent-soft); color: var(--accent); }
+    .old-val {
+      color: #94a3b8;
+      text-decoration: line-through;
+      margin-right: 10px;
+      font-weight: 600;
+    }
+    .shifted-val { color: var(--danger); }
+    .unknown-val { color: var(--danger); }
+    .table-hint {
+      margin-top: 10px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    /* Bottom Caution Box */
+    .caution-box {
+      background: var(--warn-soft);
+      border: 1.5px solid #fcd34d;
+      border-radius: 12px;
+      padding: 14px 20px;
+      text-align: center;
+      font-size: 0.96rem;
+      font-weight: 600;
+      color: #78350f;
+      margin-top: 4px;
+    }
+    .caution-box .chaos {
+      color: var(--danger);
+      font-weight: 800;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <div class="header">
+      <div>
+        <h1>Stack Registers (<code>%ebp</code> &amp; <code>%esp</code>) &amp; Referencing</h1>
+        <p class="subtitle">
+          Push and pop values to see how <code>%esp</code> moves while <code>%ebp</code> stays anchored—then shift <code>%ebp</code> to see why relative offsets break!
+        </p>
+      </div>
+      <div class="preset-btns">
+        <button type="button" class="btn" id="btnEmpty">Empty Stack</button>
+        <button type="button" class="btn primary" id="btnPresetFull">Load 9, 1, 2, 3</button>
+      </div>
+    </div>
+
+    <div class="workspace">
+      <!-- Left: Interactive Stack -->
+      <section class="card">
+        <div class="stack-controls">
+          <div class="ctrl-group">
+            <input type="text" id="pushInput" class="val-input" value="4" aria-label="Value to push" />
+            <button type="button" class="btn primary" id="btnPush">push</button>
+            <button type="button" class="btn" id="btnPop">pop</button>
+          </div>
+          <div class="ctrl-group">
+            <button type="button" class="btn warn" id="btnEbpUp">%ebp +4 (&uarr;)</button>
+            <button type="button" class="btn warn" id="btnEbpDown">%ebp &minus;4 (&darr;)</button>
+          </div>
+        </div>
+
+        <div class="stack-stage">
+          <div class="growth-rail">
+            <span>0xFFFFFFFF</span>
+            <div class="growth-line"></div>
+            <div class="growth-text">Stack Growth Direction</div>
+            <div class="growth-line"></div>
+            <span>0x00000000</span>
+          </div>
+
+          <div class="slots-col" id="slotsCol"></div>
+        </div>
+
+        <div class="reg-legend">
+          <div class="reg-card ebp-card">
+            <strong>Base Pointer (%ebp)</strong> — bottom (base) of the stack frame
+            <span class="reg-addr-val" id="ebpAddrVal">0xFF33440C</span>
+          </div>
+          <div class="reg-card esp-card">
+            <strong>Stack Pointer (%esp)</strong> — top (lowest active address) of the stack frame
+            <span class="reg-addr-val" id="espAddrVal">0xFF334400</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Notation + Referencing Table -->
+      <section class="card">
+        <div class="notation-box">
+          <h3>AT&amp;T Addressing Notation</h3>
+          <ul>
+            <li><code>%ebp</code> denotes a <strong>memory address</strong>.</li>
+            <li><code>(%ebp)</code> denotes the <strong>value stored at</strong> address <code>%ebp</code> (like dereferencing a pointer <code>*ebp</code>).</li>
+            <li><code>-4(%ebp)</code> means: go to address <code>%ebp - 4</code>, then read the value there.</li>
+          </ul>
+        </div>
+
+        <div id="chaosBanner" class="chaos-banner">
+          <code>%ebp</code> moved from <code>0xFF33440C</code> to <code id="chaosAddr"></code>! Every relative offset now reads a different slot—keeping <code>%ebp</code> anchored is essential for correct variable referencing.
+        </div>
+
+        <table class="ref-table">
+          <thead>
+            <tr>
+              <th>Expression</th>
+              <th>Evaluated Value</th>
+            </tr>
+          </thead>
+          <tbody id="refBody"></tbody>
+        </table>
+        <div class="table-hint">
+          Hover or click any row to highlight its exact address on the stack (or click any stack slot directly).
+        </div>
+      </section>
+    </div>
+
+    <div class="caution-box">
+      It is important to keep track of the <code>%ebp</code> and <code>%esp</code> registers at the right positions for
+      <strong>correct</strong> <em>variable referencing</em> and <em>indexing</em>—otherwise,
+      <span class="chaos">we result in chaos!</span>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      // 6 fixed 4-byte stack slots from high (index 0) to low (index 5)
+      // Base addresses match the lecture diagram:
+      // idx 0: 0xFF334410 (caller slot above 9)
+      // idx 1: 0xFF33440C (default %ebp -> holds 9)
+      // idx 2: 0xFF334408 (holds 1)
+      // idx 3: 0xFF334404 (holds 2)
+      // idx 4: 0xFF334400 (default %esp -> holds 3)
+      // idx 5: 0xFF3343FC (room to push 1 more!)
+      const BASE_TOP_ADDR = 0xFF334410;
+      const DEFAULT_EBP_IDX = 1; // 0xFF33440C
+      const NUM_SLOTS = 6;
+
+      let slots = new Array(NUM_SLOTS).fill(null); // string/number or null
+      let ebpIdx = DEFAULT_EBP_IDX;
+      let espIdx = 4; // 0xFF334400
+      let highlightedIdx = null;
+      let nextAutoPush = 4;
+
+      // Baseline reference values when ebpIdx === DEFAULT_EBP_IDX and slots = [null, "9", "1", "2", "3", null]
+      const EXPRESSIONS = [
+        { expr: "%ebp",       offsetBytes: 0,   deref: false },
+        { expr: "%ebp - 4",   offsetBytes: -4,  deref: false },
+        { expr: "%ebp - 8",   offsetBytes: -8,  deref: false },
+        { expr: "-4(%ebp)",   offsetBytes: -4,  deref: true  },
+        { expr: "-8(%ebp)",   offsetBytes: -8,  deref: true  },
+        { expr: "-0xC(%ebp)", offsetBytes: -12, deref: true  },
+        { expr: "(%ebp)",     offsetBytes: 0,   deref: true  },
+        { expr: "+4(%ebp)",   offsetBytes: 4,   deref: true  }
+      ];
+
+      const slotsCol = document.getElementById("slotsCol");
+      const refBody = document.getElementById("refBody");
+      const ebpAddrVal = document.getElementById("ebpAddrVal");
+      const espAddrVal = document.getElementById("espAddrVal");
+      const chaosBanner = document.getElementById("chaosBanner");
+      const chaosAddr = document.getElementById("chaosAddr");
+      const pushInput = document.getElementById("pushInput");
+      const btnPush = document.getElementById("btnPush");
+      const btnPop = document.getElementById("btnPop");
+      const btnEbpUp = document.getElementById("btnEbpUp");
+      const btnEbpDown = document.getElementById("btnEbpDown");
+      const btnEmpty = document.getElementById("btnEmpty");
+      const btnPresetFull = document.getElementById("btnPresetFull");
+
+      function addrOf(idx) {
+        return (BASE_TOP_ADDR - idx * 4) >>> 0;
+      }
+
+      function fmtAddr(a) {
+        return "0x" + (a >>> 0).toString(16).toUpperCase().padStart(8, "0");
+      }
+
+      function evalExpr(exp, refEbpIdx) {
+        const targetAddr = (addrOf(refEbpIdx) + exp.offsetBytes) >>> 0;
+        const targetIdx = refEbpIdx - (exp.offsetBytes / 4);
+        if (!exp.deref) {
+          return { text: fmtAddr(targetAddr), targetIdx, isUnknown: false };
+        }
+        if (targetIdx < 0 || targetIdx >= NUM_SLOTS || slots[targetIdx] === null) {
+          return { text: "???", targetIdx, isUnknown: true };
+        }
+        return { text: String(slots[targetIdx]), targetIdx, isUnknown: false };
+      }
+
+      function loadFullPreset() {
+        slots = [null, "9", "1", "2", "3", null];
+        ebpIdx = DEFAULT_EBP_IDX;
+        espIdx = 4;
+        nextAutoPush = 4;
+        pushInput.value = "4";
+        highlightedIdx = null;
+        render();
+      }
+
+      function loadEmptyPreset() {
+        slots = [null, "9", null, null, null, null];
+        ebpIdx = DEFAULT_EBP_IDX;
+        espIdx = DEFAULT_EBP_IDX;
+        nextAutoPush = 1;
+        pushInput.value = "1";
+        highlightedIdx = null;
+        render();
+      }
+
+      function render() {
+        btnPush.disabled = espIdx >= NUM_SLOTS - 1;
+        btnPop.disabled = espIdx <= ebpIdx;
+        btnEbpUp.disabled = ebpIdx <= 1;
+        btnEbpDown.disabled = ebpIdx >= NUM_SLOTS - 2;
+
+        ebpAddrVal.textContent = fmtAddr(addrOf(ebpIdx));
+        espAddrVal.textContent = fmtAddr(addrOf(espIdx));
+
+        const ebpShifted = ebpIdx !== DEFAULT_EBP_IDX;
+        chaosBanner.classList.toggle("show", ebpShifted);
+        chaosAddr.textContent = fmtAddr(addrOf(ebpIdx));
+
+        // Render stack slots (high address at top -> low address at bottom)
+        slotsCol.innerHTML = slots.map((val, idx) => {
+          const isEbp = idx === ebpIdx;
+          const isEsp = idx === espIdx;
+          const isActiveFrame = idx > ebpIdx && idx <= espIdx;
+          const isPopped = idx > espIdx && val !== null;
+          const isAbove = idx <= ebpIdx;
+          const isHighlighted = highlightedIdx === idx;
+
+          const boxCls = ["slot-box"];
+          if (isActiveFrame) boxCls.push("in-frame");
+          else if (isPopped) boxCls.push("popped");
+          else if (isAbove) boxCls.push("above-frame");
+          if (val === null) boxCls.push("empty");
+          if (isHighlighted) boxCls.push("highlighted");
+
+          // Relative offset label from current %ebp
+          const relBytes = (ebpIdx - idx) * 4;
+          let relTag = "";
+          if (relBytes === 0) relTag = "(%ebp)";
+          else if (relBytes > 0) relTag = `+${relBytes}(%ebp)`;
+          else {
+            const absB = -relBytes;
+            relTag = absB >= 10 ? `-0x${absB.toString(16).toUpperCase()}(%ebp)` : `-${absB}(%ebp)`;
+          }
+
+          return `
+            <div class="slot-row" data-slot="${idx}">
+              <div class="ptr-slot left">
+                ${isEbp ? `<span class="ptr-badge ebp">%ebp &rarr;</span>` : ""}
+              </div>
+              <div class="slot-addr">${fmtAddr(addrOf(idx))}</div>
+              <div class="${boxCls.join(" ")}">
+                <span class="slot-val">${val !== null ? val : "—"}</span>
+                <span class="slot-tag">${isPopped ? "popped (stale)" : relTag}</span>
+              </div>
+              <div class="ptr-slot right">
+                ${isEsp ? `<span class="ptr-badge esp">&larr; %esp</span>` : ""}
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        slotsCol.querySelectorAll(".slot-row").forEach((row) => {
+          row.addEventListener("click", () => {
+            const idx = Number(row.dataset.slot);
+            highlightedIdx = highlightedIdx === idx ? null : idx;
+            render();
+          });
+        });
+
+        // Render referencing table
+        refBody.innerHTML = EXPRESSIONS.map((exp, i) => {
+          const cur = evalExpr(exp, ebpIdx);
+          const base = evalExpr(exp, DEFAULT_EBP_IDX);
+          const isRowActive = highlightedIdx !== null && cur.targetIdx === highlightedIdx;
+
+          let valHtml = "";
+          if (ebpShifted && cur.text !== base.text) {
+            valHtml = `<span class="old-val">${base.text}</span><span class="shifted-val">${cur.text}</span>`;
+          } else {
+            valHtml = `<span class="${cur.isUnknown ? "unknown-val" : ""}">${cur.text}</span>`;
+          }
+
+          return `
+            <tr class="${isRowActive ? "active-row" : ""}" data-target="${cur.targetIdx}">
+              <td>
+                ${exp.expr}
+                <span class="expr-kind ${exp.deref ? "deref" : "addr"}">${exp.deref ? "value" : "addr"}</span>
+              </td>
+              <td>${valHtml}</td>
+            </tr>
+          `;
+        }).join("");
+
+        refBody.querySelectorAll("tr").forEach((tr) => {
+          tr.addEventListener("mouseenter", () => {
+            const idx = Number(tr.dataset.target);
+            highlightedIdx = (idx >= 0 && idx < NUM_SLOTS) ? idx : null;
+            updateHighlightOnly();
+          });
+          tr.addEventListener("mouseleave", () => {
+            highlightedIdx = null;
+            updateHighlightOnly();
+          });
+          tr.addEventListener("click", () => {
+            const idx = Number(tr.dataset.target);
+            highlightedIdx = (idx >= 0 && idx < NUM_SLOTS) ? idx : null;
+            updateHighlightOnly();
+          });
+        });
+      }
+
+      function updateHighlightOnly() {
+        slotsCol.querySelectorAll(".slot-row").forEach((row) => {
+          const idx = Number(row.dataset.slot);
+          const box = row.querySelector(".slot-box");
+          box.classList.toggle("highlighted", highlightedIdx === idx);
+        });
+        refBody.querySelectorAll("tr").forEach((tr) => {
+          const idx = Number(tr.dataset.target);
+          tr.classList.toggle("active-row", highlightedIdx !== null && idx === highlightedIdx);
+        });
+      }
+
+      btnPush.addEventListener("click", () => {
+        if (espIdx >= NUM_SLOTS - 1) return;
+        const v = pushInput.value.trim() || String(nextAutoPush);
+        espIdx++;
+        slots[espIdx] = v;
+        if (/^-?\d+$/.test(v)) {
+          nextAutoPush = Number(v) + 1;
+          pushInput.value = String(nextAutoPush);
+        }
+        render();
+      });
+
+      pushInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") btnPush.click();
+      });
+
+      btnPop.addEventListener("click", () => {
+        if (espIdx <= ebpIdx) return;
+        // Pop moves %esp up (+4) while leaving the stale value faded in memory!
+        espIdx--;
+        render();
+      });
+
+      btnEbpUp.addEventListener("click", () => {
+        if (ebpIdx > 1) {
+          ebpIdx--;
+          render();
+        }
+      });
+
+      btnEbpDown.addEventListener("click", () => {
+        if (ebpIdx < NUM_SLOTS - 2) {
+          ebpIdx++;
+          render();
+        }
+      });
+
+      btnEmpty.addEventListener("click", loadEmptyPreset);
+      btnPresetFull.addEventListener("click", loadFullPreset);
+
+      loadFullPreset();
+    })();
+  </script>
+</body>
+</html>

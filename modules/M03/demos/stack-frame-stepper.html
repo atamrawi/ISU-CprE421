@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>x86 Stack Frame Stepper</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --warn: #d97706;
+      --warn-soft: #fffbeb;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container {
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 24px 26px 48px;
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.55rem;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+    code {
+      font-family: var(--mono);
+      font-size: 0.88em;
+      background: #f1f5f9;
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 20px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+      margin-bottom: 16px;
+    }
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .card-title {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 750;
+    }
+
+    /* Controls */
+    .controls-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 0.83rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn.primary:hover:not(:disabled) { background: #1d4ed8; color: #fff; }
+
+    .switch {
+      display: inline-flex;
+      background: #e2e8f0;
+      padding: 3px;
+      border-radius: 9px;
+      gap: 3px;
+    }
+    .switch-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .switch-btn.active {
+      background: var(--card);
+      color: var(--accent);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
+    }
+
+    .step-dots {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+    .step-dot {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .step-dot.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .explain-box {
+      margin-top: 12px;
+      padding: 11px 15px;
+      background: var(--accent-soft);
+      border: 1px solid #bfdbfe;
+      border-radius: 10px;
+      font-size: 0.89rem;
+      color: #1e3a8a;
+      font-weight: 500;
+    }
+
+    /* Registers Row */
+    .reg-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 780px) {
+      .reg-grid { grid-template-columns: 1fr; }
+    }
+    .reg-box {
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 15px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .reg-box.eip { border-color: #fca5a5; background: #fffafa; }
+    .reg-box.ebp { border-color: #fcd34d; background: #fffdf5; }
+    .reg-box.esp { border-color: #93c5fd; background: #f8fbff; }
+    .reg-name { font-size: 0.75rem; font-weight: 800; text-transform: uppercase; color: var(--muted); }
+    .reg-desc { font-size: 0.77rem; color: var(--muted); }
+    .reg-val {
+      font-family: var(--mono);
+      font-size: 1.08rem;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .reg-box.eip .reg-val { color: var(--danger); }
+    .reg-box.ebp .reg-val { color: #b45309; }
+    .reg-box.esp .reg-val { color: var(--accent); }
+
+    /* Horizontal Stack Card */
+    .stack-header-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .dir-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      font-weight: 750;
+      color: var(--muted);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 12px;
+      margin-bottom: 12px;
+    }
+    .dir-center {
+      color: var(--accent);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-weight: 750;
+      font-size: 0.8rem;
+    }
+
+    .legend-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .leg-pill {
+      font-size: 0.72rem;
+      font-weight: 750;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .leg-local { background: var(--success-soft); color: #065f46; border-color: #6ee7b7; }
+    .leg-ebp   { background: var(--warn-soft);    color: #92400e; border-color: #fcd34d; }
+    .leg-eip   { background: var(--danger-soft);  color: #991b1b; border-color: #fca5a5; }
+    .leg-arg   { background: var(--accent-soft);  color: #1e40af; border-color: #93c5fd; }
+    .leg-main  { background: var(--purple-soft);  color: #5b21b6; border-color: #c4b5fd; }
+
+    .hstack-scroll {
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+    .hstack-grid {
+      display: grid;
+      grid-template-columns: repeat(10, minmax(126px, 1fr));
+      gap: 7px;
+      min-width: 1320px;
+    }
+
+    /* Frame bracket row above slots */
+    .frame-brackets {
+      display: grid;
+      grid-template-columns: repeat(10, minmax(126px, 1fr));
+      gap: 7px;
+      min-width: 1320px;
+      margin-bottom: 6px;
+    }
+    .f-bracket {
+      text-align: center;
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+    .f-bracket.func-b {
+      grid-column: 1 / 9;
+      background: #f1f5f9;
+      color: var(--text);
+      border-bottom: 2px solid #94a3b8;
+    }
+    .f-bracket.main-b {
+      grid-column: 9 / 11;
+      background: var(--purple-soft);
+      color: var(--purple);
+      border-bottom: 2px solid #a78bfa;
+    }
+
+    .hslot {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .ptr-top {
+      min-height: 26px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 4px;
+      margin-bottom: 4px;
+    }
+    .ptr-tag {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+    .ptr-tag.esp { background: var(--accent); color: #fff; }
+    .ptr-tag.ebp { background: #d97706; color: #fff; }
+
+    .slot-cell {
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 8px;
+      min-height: 112px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      text-align: center;
+      background: var(--bg);
+      transition: all 0.16s ease;
+    }
+    .slot-cell.cat-local { background: var(--success-soft); border-color: #6ee7b7; }
+    .slot-cell.cat-ebp   { background: var(--warn-soft);    border-color: #fcd34d; }
+    .slot-cell.cat-eip   { background: var(--danger-soft);  border-color: #fca5a5; }
+    .slot-cell.cat-arg   { background: var(--accent-soft);  border-color: #93c5fd; }
+    .slot-cell.cat-main  { background: var(--purple-soft);  border-color: #c4b5fd; }
+
+    .slot-cell.inactive {
+      opacity: 0.34;
+      filter: grayscale(0.5);
+      border-style: dashed;
+    }
+    .slot-cell.esp-ring { box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25); }
+    .slot-cell.ebp-ring { box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.28); }
+
+    .cell-name {
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      font-weight: 800;
+      color: var(--text);
+      line-height: 1.25;
+    }
+    .cell-val {
+      font-family: var(--mono);
+      font-size: 0.83rem;
+      font-weight: 800;
+      margin: 4px 0;
+      color: var(--text);
+      white-space: nowrap;
+    }
+    .slot-cell.cat-eip .cell-val { color: var(--danger); }
+    .slot-cell.cat-ebp .cell-val { color: #b45309; }
+    .slot-cell.cat-arg .cell-val { color: #1d4ed8; }
+    .slot-cell.cat-local .cell-val { color: #047857; }
+    .slot-cell.cat-main .cell-val { color: #6d28d9; }
+
+    .cell-link {
+      font-size: 0.67rem;
+      font-weight: 700;
+      color: var(--muted);
+      line-height: 1.2;
+    }
+    .slot-cell.cat-eip .cell-link { color: #991b1b; }
+    .slot-cell.cat-ebp .cell-link { color: #92400e; }
+
+    .cell-addr {
+      font-family: var(--mono);
+      font-size: 0.71rem;
+      font-weight: 700;
+      color: var(--muted);
+      text-align: center;
+      margin-top: 5px;
+      white-space: nowrap;
+    }
+
+    /* Bottom Code + Assembly Workspace */
+    .code-workspace {
+      display: grid;
+      grid-template-columns: 1fr 1.15fr;
+      gap: 16px;
+    }
+    @media (max-width: 920px) {
+      .code-workspace { grid-template-columns: 1fr; }
+    }
+
+    pre.c-code {
+      margin: 0;
+      padding: 14px 16px;
+      border-radius: 10px;
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: var(--mono);
+      font-size: 0.83rem;
+      line-height: 1.7;
+      overflow-x: auto;
+    }
+    .c-line {
+      display: block;
+      padding: 1px 6px;
+      margin: 0 -6px;
+      border-radius: 5px;
+    }
+    .c-line.active-c {
+      background: rgba(59, 130, 246, 0.25);
+      outline: 1px solid rgba(147, 197, 253, 0.5);
+    }
+    .c-line.ret-target {
+      background: rgba(220, 38, 38, 0.22);
+      outline: 1px dashed rgba(248, 113, 113, 0.7);
+    }
+    .tok-kw { color: #93c5fd; }
+    .tok-arg {
+      background: rgba(37, 99, 235, 0.35);
+      color: #bfdbfe;
+      padding: 1px 4px;
+      border-radius: 4px;
+      font-weight: 750;
+    }
+    .tok-loc {
+      background: rgba(5, 150, 105, 0.35);
+      color: #a7f3d0;
+      padding: 1px 4px;
+      border-radius: 4px;
+      font-weight: 750;
+    }
+    .tok-main {
+      background: rgba(124, 58, 237, 0.35);
+      color: #ddd6fe;
+      padding: 1px 4px;
+      border-radius: 4px;
+      font-weight: 750;
+    }
+    .tok-ret {
+      background: rgba(220, 38, 38, 0.35);
+      color: #fecaca;
+      padding: 1px 4px;
+      border-radius: 4px;
+      font-weight: 750;
+    }
+    .tok-cmt { color: #94a3b8; }
+
+    .asm-list {
+      display: grid;
+      gap: 4px;
+      font-family: var(--mono);
+      font-size: 0.81rem;
+    }
+    .asm-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 10px;
+      border-radius: 7px;
+      background: var(--bg);
+      border: 1px solid transparent;
+    }
+    .asm-line.active {
+      background: var(--accent-soft);
+      border-color: #93c5fd;
+      font-weight: 750;
+      color: var(--accent);
+    }
+    .asm-line.ret-line {
+      border-color: #fca5a5;
+      background: var(--danger-soft);
+    }
+    .asm-addr { color: var(--muted); font-size: 0.75rem; white-space: nowrap; }
+    .ret-badge {
+      font-size: 0.68rem;
+      font-weight: 800;
+      background: var(--danger);
+      color: #fff;
+      padding: 1px 6px;
+      border-radius: 999px;
+      margin-left: 6px;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <div class="header">
+      <div>
+        <h1>x86 Stack Frame Stepper</h1>
+        <p class="subtitle">
+          Step through <code>main()</code> calling <code>func("Hi", 10, -3)</code> on a horizontal stack (Lower &larr; Higher addresses), tracking <code>%esp</code>, <code>%ebp</code>, and Saved <code>%eip</code>.
+        </p>
+      </div>
+      <div class="switch" aria-label="Assembly Syntax">
+        <button class="switch-btn active" id="attBtn" type="button">AT&amp;T (%ebp)</button>
+        <button class="switch-btn" id="intelBtn" type="button">Intel (ebp)</button>
+      </div>
+    </div>
+
+    <!-- Step Controls -->
+    <section class="card">
+      <div class="controls-bar">
+        <div class="btn-row">
+          <button class="btn" id="prevBtn" type="button">&larr; Prev</button>
+          <button class="btn primary" id="nextBtn" type="button">Next Step &rarr;</button>
+          <button class="btn" id="playBtn" type="button">Auto-Play</button>
+          <button class="btn" id="resetBtn" type="button">Reset</button>
+        </div>
+        <div class="legend-row">
+          <span class="leg-pill leg-local">func Locals</span>
+          <span class="leg-pill leg-ebp">Saved %ebp</span>
+          <span class="leg-pill leg-eip">Saved %eip (ret)</span>
+          <span class="leg-pill leg-arg">func Args</span>
+          <span class="leg-pill leg-main">main() Frame</span>
+        </div>
+      </div>
+      <div class="step-dots" id="stepDots"></div>
+      <div class="explain-box" id="stepExplain"></div>
+    </section>
+
+    <!-- Live Registers -->
+    <section class="reg-grid">
+      <div class="reg-box eip">
+        <div>
+          <div class="reg-name">Instruction Pointer (%eip)</div>
+          <div class="reg-desc" id="descEip"></div>
+        </div>
+        <div class="reg-val" id="regEip"></div>
+      </div>
+      <div class="reg-box ebp">
+        <div>
+          <div class="reg-name">Base / Frame Pointer (%ebp)</div>
+          <div class="reg-desc" id="descEbp"></div>
+        </div>
+        <div class="reg-val" id="regEbp"></div>
+      </div>
+      <div class="reg-box esp">
+        <div>
+          <div class="reg-name">Stack Top Pointer (%esp)</div>
+          <div class="reg-desc" id="descEsp"></div>
+        </div>
+        <div class="reg-val" id="regEsp"></div>
+      </div>
+    </section>
+
+    <!-- Horizontal Stack (Left = Lower Addresses, Right = Higher Addresses) -->
+    <section class="card">
+      <div class="dir-banner">
+        <span>&larr; Lower Addresses (0xBFFF01F0)</span>
+        <span class="dir-center">&larr; Stack Growth Direction (push / subl moves left)</span>
+        <span>Higher Addresses (0xBFFF0214) &rarr;</span>
+      </div>
+
+      <div class="hstack-scroll">
+        <div class="frame-brackets">
+          <div class="f-bracket func-b">func() Stack Frame</div>
+          <div class="f-bracket main-b">main() Stack Frame</div>
+        </div>
+        <div class="hstack-grid" id="hstackGrid"></div>
+      </div>
+    </section>
+
+    <!-- C Source + Compiled Assembly -->
+    <section class="code-workspace">
+      <div class="card" style="margin-bottom:0;">
+        <div class="card-head">
+          <h2 class="card-title">C Program (<code>main()</code> &amp; <code>func()</code>)</h2>
+        </div>
+        <pre class="c-code" id="cCodeBlock"></pre>
+      </div>
+
+      <div class="card" style="margin-bottom:0;">
+        <div class="card-head">
+          <h2 class="card-title">Compiled Instructions (<code>.text</code>)</h2>
+          <span style="font-family:var(--mono);font-size:0.76rem;color:var(--muted);" id="syntaxTag">AT&amp;T: src, dst</span>
+        </div>
+        <div class="asm-list" id="asmList"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      // Ordered LEFT (lowest address) -> RIGHT (highest address) for horizontal stack!
+      const SLOTS = [
+        { addr: 0xBFFF01F0, name: "loc3",        val: "99",           cat: "local", link: "-0xC(%ebp)" },
+        { addr: 0xBFFF01F4, name: "loc2",        val: "0",            cat: "local", link: "-8(%ebp)" },
+        { addr: 0xBFFF01F8, name: "loc1[4]",     val: "\"AB\\0\"",    cat: "local", link: "-4(%ebp)" },
+        { addr: 0xBFFF01FC, name: "Saved %ebp",  val: "0xBFFF0210",   cat: "ebp",   link: "→ main's %ebp" },
+        { addr: 0xBFFF0200, name: "Saved %eip",  val: "0x08049190",   cat: "eip",   link: "→ ret to main()" },
+        { addr: 0xBFFF0204, name: "arg1 (str)",  val: "0x0804A008",   cat: "arg",   link: "ptr to \"Hi\"" },
+        { addr: 0xBFFF0208, name: "arg2 (a)",    val: "10",           cat: "arg",   link: "+0xC(%ebp)" },
+        { addr: 0xBFFF020C, name: "arg3 (b)",    val: "-3",           cat: "arg",   link: "+0x10(%ebp)" },
+        { addr: 0xBFFF0210, name: "main %ebp",   val: "0xBFFF0720",   cat: "main",  link: "main() frame base" },
+        { addr: 0xBFFF0214, name: "main local",  val: "res = 0",      cat: "main",  link: "inside main()" }
+      ];
+
+      const ASM = [
+        { addr: "0x08049182", att: "pushl $-3",                          intel: "push -3",                      cLine: "call" },
+        { addr: "0x08049184", att: "pushl $10",                          intel: "push 10",                      cLine: "call" },
+        { addr: "0x08049186", att: "pushl $0x0804a008  # \"Hi\"",        intel: "push 0x0804a008  ; \"Hi\"",    cLine: "call" },
+        { addr: "0x0804918B", att: "call  func",                         intel: "call func",                    cLine: "call" },
+        { addr: "0x08049140", att: "func: pushl %ebp",                   intel: "func: push ebp",               cLine: "funcSig" },
+        { addr: "0x08049141", att: "movl  %esp, %ebp",                   intel: "mov  ebp, esp",                cLine: "funcSig" },
+        { addr: "0x08049143", att: "subl  $0xc, %esp",                   intel: "sub  esp, 0xc",                cLine: "locals" },
+        { addr: "0x08049149", att: "addl  $1, -8(%ebp)",                 intel: "add  [ebp-8], 1",              cLine: "loc2Inc" },
+        { addr: "0x08049150", att: "movl  %ebp, %esp   # leave (1/2)",   intel: "mov  esp, ebp   ; leave (1/2)",cLine: "funcRet" },
+        { addr: "0x08049152", att: "popl  %ebp         # leave (2/2)",   intel: "pop  ebp        ; leave (2/2)",cLine: "funcRet" },
+        { addr: "0x08049153", att: "ret",                                intel: "ret",                          cLine: "funcRet" },
+        { addr: "0x08049190", att: "addl  $0xc, %esp   # return site",   intel: "add  esp, 0xc   ; return site",cLine: "afterCall", isRetSite: true }
+      ];
+
+      const STEPS = [
+        {
+          title: "0. In main()",
+          asmIdx: 0, eip: "0x08049182", ebp: 0xBFFF0210, esp: 0xBFFF0210, loc2Val: "uninit", resVal: "res = 0",
+          note: "Inside main(): both %ebp and %esp point to main()'s frame base (0xBFFF0210). Ready to push arguments for func(\"Hi\", 10, -3)."
+        },
+        {
+          title: "1. Push Args",
+          asmIdx: 2, eip: "0x0804918B", ebp: 0xBFFF0210, esp: 0xBFFF0204, loc2Val: "uninit", resVal: "res = 0",
+          note: "main() pushes arg3 (-3), arg2 (10), then arg1 (&\"Hi\") onto the stack (right-to-left C order). %esp moves left 12 bytes to 0xBFFF0204."
+        },
+        {
+          title: "2. call func",
+          asmIdx: 3, eip: "0x08049140", ebp: 0xBFFF0210, esp: 0xBFFF0200, loc2Val: "uninit", resVal: "res = 0",
+          note: "call func pushes Saved %eip = 0x08049190 (the return address in main()) at 0xBFFF0200, then jumps %eip to func (0x08049140)."
+        },
+        {
+          title: "3. push %ebp",
+          asmIdx: 4, eip: "0x08049141", ebp: 0xBFFF0210, esp: 0xBFFF01FC, loc2Val: "uninit", resVal: "res = 0",
+          note: "Prologue part 1: pushl %ebp moves %esp left to 0xBFFF01FC and saves main()'s base pointer (0xBFFF0210) so we can restore it later."
+        },
+        {
+          title: "4. mov %esp,%ebp",
+          asmIdx: 5, eip: "0x08049143", ebp: 0xBFFF01FC, esp: 0xBFFF01FC, loc2Val: "uninit", resVal: "res = 0",
+          note: "Prologue part 2: movl %esp, %ebp anchors func()'s base pointer at 0xBFFF01FC. Notice (%ebp) now points directly to Saved %ebp (0xBFFF0210)."
+        },
+        {
+          title: "5. Alloc Locals",
+          asmIdx: 6, eip: "0x08049149", ebp: 0xBFFF01FC, esp: 0xBFFF01F0, loc2Val: "0", resVal: "res = 0",
+          note: "subl $0xc, %esp allocates 12 bytes for func()'s locals (loc1, loc2, loc3) down to 0xBFFF01F0 while %ebp stays anchored at 0xBFFF01FC."
+        },
+        {
+          title: "6. loc2++",
+          asmIdx: 7, eip: "0x08049150", ebp: 0xBFFF01FC, esp: 0xBFFF01F0, loc2Val: "1", resVal: "res = 0",
+          note: "addl $1, -8(%ebp) updates loc2 at 0xBFFF01FC - 8 = 0xBFFF01F4 from 0 to 1 using a fixed offset from %ebp."
+        },
+        {
+          title: "7a. leave: mov %ebp,%esp",
+          asmIdx: 8, eip: "0x08049152", ebp: 0xBFFF01FC, esp: 0xBFFF01FC, loc2Val: "1 (stale)", resVal: "res = 0",
+          note: "Epilogue — leave (1/2): movl %ebp, %esp snaps %esp back to 0xBFFF01FC, discarding func()'s local variables while %esp now points right at Saved %ebp."
+        },
+        {
+          title: "7b. leave: pop %ebp",
+          asmIdx: 9, eip: "0x08049153", ebp: 0xBFFF0210, esp: 0xBFFF0200, loc2Val: "1 (stale)", resVal: "res = 0",
+          note: "Epilogue — leave (2/2): popl %ebp pops 0xBFFF0210 into %ebp (restoring main()'s frame base!) and moves %esp right to 0xBFFF0200 (Saved %eip)."
+        },
+        {
+          title: "8. ret",
+          asmIdx: 10, eip: "0x08049190", ebp: 0xBFFF0210, esp: 0xBFFF0204, loc2Val: "1 (stale)", resVal: "res = 1",
+          note: "Epilogue — ret: pops Saved %eip (0x08049190) from (%esp) back into %eip, jumping right back to main() and moving %esp to 0xBFFF0204!"
+        },
+        {
+          title: "9. Cleanup Args",
+          asmIdx: 11, eip: "0x08049193", ebp: 0xBFFF0210, esp: 0xBFFF0210, loc2Val: "1 (stale)", resVal: "res = 1",
+          note: "Back in main() at 0x08049190: addl $0xc, %esp pops the 12 bytes of arguments. Both %esp and %ebp are cleanly restored to 0xBFFF0210!"
+        }
+      ];
+
+      let stepIdx = 0;
+      let syntax = "att";
+      let timer = null;
+
+      const prevBtn = document.getElementById("prevBtn");
+      const nextBtn = document.getElementById("nextBtn");
+      const playBtn = document.getElementById("playBtn");
+      const resetBtn = document.getElementById("resetBtn");
+      const attBtn = document.getElementById("attBtn");
+      const intelBtn = document.getElementById("intelBtn");
+      const stepDots = document.getElementById("stepDots");
+      const stepExplain = document.getElementById("stepExplain");
+      const regEip = document.getElementById("regEip");
+      const regEbp = document.getElementById("regEbp");
+      const regEsp = document.getElementById("regEsp");
+      const descEip = document.getElementById("descEip");
+      const descEbp = document.getElementById("descEbp");
+      const descEsp = document.getElementById("descEsp");
+      const hstackGrid = document.getElementById("hstackGrid");
+      const cCodeBlock = document.getElementById("cCodeBlock");
+      const asmList = document.getElementById("asmList");
+      const syntaxTag = document.getElementById("syntaxTag");
+
+      function hex32(n) {
+        return "0x" + (n >>> 0).toString(16).toUpperCase().padStart(8, "0");
+      }
+
+      function renderCCode(activeLine, highlightRet) {
+        const lines = [
+          { id: "funcSig", html: `<span class="tok-kw">int</span> func(<span class="tok-arg">char *arg1</span>, <span class="tok-arg">int arg2</span>, <span class="tok-arg">int arg3</span>) {` },
+          { id: "locals",  html: `    <span class="tok-kw">char</span> <span class="tok-loc">loc1[4]</span> = "AB";  <span class="tok-kw">int</span> <span class="tok-loc">loc2</span> = 0, <span class="tok-loc">loc3</span> = 99;` },
+          { id: "loc2Inc", html: `    <span class="tok-loc">loc2</span>++;  <span class="tok-cmt">// -8(%ebp)</span>` },
+          { id: "funcRet", html: `    <span class="tok-kw">return</span> <span class="tok-loc">loc2</span>;  <span class="tok-cmt">// leave; ret -> jumps to Saved %eip</span>` },
+          { id: "blank",   html: `}` },
+          { id: "mainSig", html: `<span class="tok-kw">int</span> <span class="tok-main">main</span>(<span class="tok-kw">void</span>) {` },
+          { id: "mainLoc", html: `    <span class="tok-kw">int</span> <span class="tok-main">res</span> = 0;` },
+          { id: "call",    html: `    <span class="tok-main">res</span> = func(<span class="tok-arg">"Hi"</span>, <span class="tok-arg">10</span>, <span class="tok-arg">-3</span>);  <span class="tok-cmt">// pushes Saved %eip = 0x08049190</span>` },
+          { id: "afterCall", html: `    <span class="tok-ret">/* 0x08049190 */</span> <span class="tok-kw">return</span> <span class="tok-main">res</span>;  <span class="tok-cmt">// &larr; Saved %eip points here!</span>` },
+          { id: "end",     html: `}` }
+        ];
+
+        cCodeBlock.innerHTML = lines.map((l) => {
+          const cls = ["c-line"];
+          if (l.id === activeLine) cls.push("active-c");
+          if (highlightRet && l.id === "afterCall") cls.push("ret-target");
+          return `<span class="${cls.join(" ")}">${l.html}</span>`;
+        }).join("");
+      }
+
+      function render() {
+        const st = STEPS[stepIdx];
+        const activeAsm = ASM[st.asmIdx];
+        const eipStored = st.esp <= 0xBFFF0200;
+
+        // Dots
+        stepDots.innerHTML = STEPS.map((s, i) =>
+          `<button type="button" class="step-dot ${i === stepIdx ? "active" : ""}" data-step="${i}">${s.title}</button>`
+        ).join("");
+        stepDots.querySelectorAll(".step-dot").forEach((b) => {
+          b.addEventListener("click", () => { stopPlay(); stepIdx = Number(b.dataset.step); render(); });
+        });
+
+        stepExplain.textContent = st.note;
+        prevBtn.disabled = stepIdx === 0;
+        nextBtn.disabled = stepIdx === STEPS.length - 1;
+
+        // Registers
+        regEip.textContent = st.eip;
+        regEbp.textContent = hex32(st.ebp);
+        regEsp.textContent = hex32(st.esp);
+        descEip.textContent = st.eip === "0x08049190" ? "Returned to main()!" : (st.eip.startsWith("0x0804914") || st.eip.startsWith("0x0804915") ? "Executing inside func()" : "Executing inside main()");
+        descEbp.textContent = st.ebp === 0xBFFF01FC ? "Anchored at func() base" : "Anchored at main() base";
+        descEsp.textContent = `Top of stack (${hex32(st.esp)})`;
+
+        // Horizontal Stack
+        hstackGrid.innerHTML = SLOTS.map((slot) => {
+          const isEsp = slot.addr === st.esp;
+          const isEbp = slot.addr === st.ebp;
+          const isActive = slot.addr >= st.esp;
+
+          let valText = slot.val;
+          if (slot.addr === 0xBFFF01F4) valText = st.loc2Val;
+          if (slot.addr === 0xBFFF0214) valText = st.resVal;
+
+          const cellCls = ["slot-cell", `cat-${slot.cat}`];
+          if (!isActive) cellCls.push("inactive");
+          if (isEsp) cellCls.push("esp-ring");
+          if (isEbp) cellCls.push("ebp-ring");
+
+          return `
+            <div class="hslot">
+              <div class="ptr-top">
+                ${isEsp ? `<span class="ptr-tag esp">%esp &darr;</span>` : ""}
+                ${isEbp ? `<span class="ptr-tag ebp">%ebp &darr;</span>` : ""}
+              </div>
+              <div class="${cellCls.join(" ")}">
+                <div class="cell-name">${slot.name}</div>
+                <div class="cell-val">${valText}</div>
+                <div class="cell-link">${slot.link}</div>
+              </div>
+              <div class="cell-addr">${hex32(slot.addr)}</div>
+            </div>
+          `;
+        }).join("");
+
+        // C Code & Assembly
+        renderCCode(activeAsm.cLine, eipStored || stepIdx === 9);
+
+        syntaxTag.textContent = syntax === "att" ? "AT&T: src, dst" : "Intel: dst, src";
+        asmList.innerHTML = ASM.map((a, i) => {
+          const isAct = i === st.asmIdx;
+          const showRetHighlight = a.isRetSite && (eipStored || stepIdx === 9);
+          return `
+            <div class="asm-line ${isAct ? "active" : ""} ${showRetHighlight && !isAct ? "ret-line" : ""}">
+              <span>${syntax === "att" ? a.att : a.intel}${a.isRetSite ? `<span class="ret-badge">Saved %eip target</span>` : ""}</span>
+              <span class="asm-addr">${a.addr}</span>
+            </div>
+          `;
+        }).join("");
+      }
+
+      function stopPlay() {
+        if (timer) {
+          clearInterval(timer);
+          timer = null;
+          playBtn.textContent = "Auto-Play";
+        }
+      }
+
+      prevBtn.addEventListener("click", () => { stopPlay(); if (stepIdx > 0) { stepIdx--; render(); } });
+      nextBtn.addEventListener("click", () => { stopPlay(); if (stepIdx < STEPS.length - 1) { stepIdx++; render(); } });
+      resetBtn.addEventListener("click", () => { stopPlay(); stepIdx = 0; render(); });
+      playBtn.addEventListener("click", () => {
+        if (timer) { stopPlay(); return; }
+        if (stepIdx === STEPS.length - 1) stepIdx = 0;
+        playBtn.textContent = "Pause";
+        render();
+        timer = setInterval(() => {
+          if (stepIdx < STEPS.length - 1) {
+            stepIdx++;
+            render();
+          } else {
+            stopPlay();
+          }
+        }, 1600);
+      });
+
+      attBtn.addEventListener("click", () => {
+        syntax = "att";
+        attBtn.classList.add("active");
+        intelBtn.classList.remove("active");
+        render();
+      });
+      intelBtn.addEventListener("click", () => {
+        syntax = "intel";
+        intelBtn.classList.add("active");
+        attBtn.classList.remove("active");
+        render();
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>
