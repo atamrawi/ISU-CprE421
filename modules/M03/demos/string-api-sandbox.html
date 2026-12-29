@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>C String API Sandbox</title>
+  <style>
+    :root {
+      --bg: #f8fafc; --card: #ffffff; --border: #e2e8f0; --text: #0f172a; --muted: #475569;
+      --accent: #2563eb; --accent-soft: #eff6ff; --success: #059669; --success-soft: #ecfdf5;
+      --warn: #d97706; --warn-soft: #fffbeb; --danger: #dc2626; --danger-soft: #fef2f2;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.5; -webkit-font-smoothing: antialiased;
+    }
+    .container { max-width: 1240px; margin: 0 auto; padding: 26px 26px 48px; }
+    h1 { margin: 0 0 6px; font-size: 1.6rem; letter-spacing: -0.02em; }
+    .subtitle { margin: 0 0 18px; color: var(--muted); font-size: 0.94rem; }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 20px 22px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04); margin-bottom: 16px;
+    }
+    .card-title {
+      margin: 0 0 12px; font-size: 1.02rem; font-weight: 700;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .api-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .api-btn {
+      border: 1px solid var(--border); background: var(--bg); color: var(--text);
+      padding: 8px 13px; border-radius: 9px; font-family: var(--mono); font-size: 0.83rem; font-weight: 700; cursor: pointer;
+    }
+    .api-btn.active { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+    .where-pill {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 0.75rem; font-weight: 700; padding: 3px 10px; border-radius: 999px;
+      background: var(--accent-soft); color: var(--accent);
+    }
+    .where-pill.danger { background: var(--danger-soft); color: var(--danger); }
+    .where-pill.warn   { background: var(--warn-soft); color: #92400e; }
+    .where-pill.ok     { background: var(--success-soft); color: var(--success); }
+
+    .inputs-grid { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 16px; align-items: end; }
+    label { display: block; font-size: 0.78rem; font-weight: 700; color: var(--muted); text-transform: uppercase; margin-bottom: 5px; }
+    .text-input {
+      width: 100%; padding: 9px 12px; border: 1px solid var(--border); border-radius: 9px;
+      font-family: var(--mono); font-size: 0.94rem; background: var(--bg);
+    }
+    .range-wrap { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+    input[type="range"] { flex: 1; accent-color: var(--accent); cursor: pointer; }
+
+    .size-strip {
+      display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;
+    }
+    .size-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: var(--bg); border: 1.5px solid var(--border); border-radius: 9px;
+      padding: 6px 12px; font-family: var(--mono); font-size: 0.82rem; font-weight: 700;
+    }
+    .size-pill.warn { background: var(--warn-soft); border-color: #fcd34d; color: #92400e; }
+    .size-pill.danger { background: var(--danger-soft); border-color: #fca5a5; color: #991b1b; }
+    .size-pill.ok { background: var(--success-soft); border-color: #6ee7b7; color: #065f46; }
+    .size-pill span.s-lbl {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 0.72rem; font-weight: 750; text-transform: uppercase; color: var(--muted);
+    }
+
+    .mem-scroll { overflow-x: auto; padding-bottom: 4px; }
+    .zone-headers {
+      display: grid; grid-template-columns: 8fr 8fr; gap: 6px; margin-bottom: 6px;
+    }
+    .zone-bar {
+      text-align: center; font-family: var(--mono); font-size: 0.78rem; font-weight: 800;
+      padding: 5px 10px; border-radius: 8px; white-space: nowrap;
+    }
+    .zone-bar.dst { background: var(--accent-soft); color: var(--accent); border: 1.5px solid #93c5fd; }
+    .zone-bar.sec { background: #f1f5f9; color: #334155; border: 1.5px solid #cbd5e1; }
+    .zone-bar.sec.corrupted { background: var(--danger-soft); color: var(--danger); border-color: #fca5a5; }
+
+    .mem-band { display: grid; grid-template-columns: repeat(16, minmax(46px, 1fr)); gap: 5px; margin-top: 4px; }
+    .mcell {
+      border: 1.5px solid var(--border); border-radius: 8px; padding: 6px 2px; text-align: center;
+      font-family: var(--mono); background: var(--bg);
+    }
+    .mcell.dst-zone { border-top: 4px solid var(--accent); }
+    .mcell.sec-zone { border-top: 4px solid #64748b; }
+    .mcell.c-data { background: var(--accent-soft); border-color: #93c5fd; }
+    .mcell.c-nul  { background: var(--success-soft); border-color: #6ee7b7; color: #065f46; }
+    .mcell.c-pad  { background: var(--warn-soft); border-color: #fcd34d; color: #92400e; }
+    .mcell.c-ovf  { background: var(--danger-soft); border-color: #fca5a5; color: #991b1b; }
+    .m-idx { font-size: 0.65rem; color: var(--muted); }
+    .m-ch  { font-size: 0.9rem; font-weight: 800; margin: 2px 0; }
+    .m-hx  { font-size: 0.64rem; color: var(--muted); }
+
+    .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.8rem; color: var(--muted); margin-top: 12px; }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: middle; }
+
+    .callout {
+      padding: 13px 16px; border-radius: 10px; border: 1px solid var(--border); font-size: 0.9rem; margin-top: 14px;
+    }
+    .callout.ok { background: var(--success-soft); border-color: #a7f3d0; color: #065f46; }
+    .callout.warn { background: var(--warn-soft); border-color: #fcd34d; color: #92400e; }
+    .callout.danger { background: var(--danger-soft); border-color: #fecaca; color: #991b1b; }
+
+    .bottom-grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; }
+    .sim-output {
+      background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 14px 16px;
+      font-family: var(--mono); font-size: 0.84rem; line-height: 1.6; overflow-x: auto;
+    }
+    .code-line { display: block; padding: 1px 6px; margin: 0 -6px; border-radius: 4px; white-space: pre; }
+    .code-line.hl-danger { background: rgba(220, 38, 38, 0.28); border-left: 3px solid #f87171; }
+    .code-line.hl-warn   { background: rgba(217, 119, 6, 0.26); border-left: 3px solid #fbbf24; }
+    .code-line.hl-ok     { background: rgba(5, 150, 105, 0.26); border-left: 3px solid #34d399; }
+    .c-cmt { color: #94a3b8; }
+    .c-kw  { color: #93c5fd; }
+    @media (max-width: 860px) {
+      .inputs-grid, .bottom-grid { grid-template-columns: 1fr; }
+      .mem-band { grid-template-columns: repeat(8, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <h1>C String API Sandbox</h1>
+    <p class="subtitle">
+      Compare unbounded vs. bounded C string copy functions, adjust <code>src</code>, <code>sizeof(dst)</code>, and <code>n</code> live, and inspect each function's internal loop.
+    </p>
+
+    <section class="card">
+      <div class="api-tabs" id="apiTabs"></div>
+
+      <div class="inputs-grid">
+        <div>
+          <label for="srcInput">Source String (<code>src</code>)</label>
+          <input id="srcInput" class="text-input" type="text" value="HELLOWOR" />
+        </div>
+        <div>
+          <label for="dstSlider">Destination Size (<code>sizeof(dst)</code>): <strong id="dstVal">8</strong> bytes</label>
+          <div class="range-wrap">
+            <input id="dstSlider" type="range" min="4" max="12" value="8" />
+          </div>
+        </div>
+        <div>
+          <label for="lenSlider">Explicit Bound Argument (<code>n</code>): <strong id="lenVal">8</strong></label>
+          <div class="range-wrap">
+            <input id="lenSlider" type="range" min="0" max="16" value="8" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">
+        <span>Stack Memory Layout</span>
+      </div>
+      <div class="size-strip" id="sizeStrip"></div>
+      <div class="mem-scroll">
+        <div class="zone-headers" id="zoneHeaders">
+          <div class="zone-bar dst" id="dstZoneBar">dst[8] (8 bytes)</div>
+          <div class="zone-bar sec" id="secZoneBar">Adjacent Stack Memory</div>
+        </div>
+        <div class="mem-band" id="memBand"></div>
+      </div>
+      <div class="legend">
+        <span><span class="dot" style="background:#93c5fd;"></span>Copied Data</span>
+        <span><span class="dot" style="background:#6ee7b7;"></span>Safe NUL (<code>\0</code>)</span>
+        <span><span class="dot" style="background:#fcd34d;"></span>Wasteful Zero-Fill (<code>strncpy</code>)</span>
+        <span><span class="dot" style="background:#fca5a5;"></span>Overflow Write Past <code>dst[]</code>!</span>
+      </div>
+
+      <div id="statusBox" class="callout ok"></div>
+    </section>
+
+    <section class="bottom-grid">
+      <div class="card" style="margin-bottom:0;">
+        <div class="card-title">
+          <span id="implTitle">How <code>strcpy()</code> Works Internally</span>
+          <span id="wherePill" class="where-pill">Standard ISO C</span>
+        </div>
+        <div class="sim-output" id="implCode"></div>
+      </div>
+
+      <div class="card" style="margin-bottom:0;">
+        <div class="card-title"><span>Simulated Call &amp; <code>printf("%s\n", dst)</code> Output</span></div>
+        <div class="sim-output" id="simOutput"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const APIS = [
+      { id: "strcpy",  label: "strcpy(dst, src)",     hasN: false, where: "Standard ISO C (<string.h>) — unsafe / unbounded", whereCls: "danger" },
+      { id: "strncpy", label: "strncpy(dst, src, n)", hasN: true,  where: "Standard ISO C (<string.h>) — error-prone",        whereCls: "warn"   }
+    ];
+
+    const IMPLS = {
+      strcpy: [
+        { t: `<span class="c-kw">char</span> *strcpy(<span class="c-kw">char</span> *dst, <span class="c-kw">const char</span> *src) {` },
+        { t: `    <span class="c-kw">size_t</span> i = 0;` },
+        { t: `    <span class="c-kw">while</span> (src[i] != '\\0') {   <span class="c-cmt">// NO size check! Keeps going past dst[N-1]</span>`, role: "ovf" },
+        { t: `        dst[i] = src[i];`, role: "ovf" },
+        { t: `        i++;` },
+        { t: `    }` },
+        { t: `    dst[i] = '\\0';             <span class="c-cmt">// Also writes 1 extra byte for NUL!</span>`, role: "ovf" },
+        { t: `    <span class="c-kw">return</span> dst;` },
+        { t: `}` }
+      ],
+      strncpy: [
+        { t: `<span class="c-kw">char</span> *strncpy(<span class="c-kw">char</span> *dst, <span class="c-kw">const char</span> *src, <span class="c-kw">size_t</span> n) {` },
+        { t: `    <span class="c-kw">size_t</span> i = 0;` },
+        { t: `    <span class="c-kw">for</span> (; i &lt; n &amp;&amp; src[i] != '\\0'; i++)`, role: "oob" },
+        { t: `        dst[i] = src[i];       <span class="c-cmt">// Stops at n WITHOUT writing '\\0'!</span>`, role: "oob" },
+        { t: `    <span class="c-kw">for</span> (; i &lt; n; i++)`, role: "pad" },
+        { t: `        dst[i] = '\\0';         <span class="c-cmt">// Zero-fills remaining n bytes (overflows if n &gt; sizeof(dst))</span>`, role: "pad" },
+        { t: `    <span class="c-kw">return</span> dst;` },
+        { t: `}` }
+      ]
+    };
+
+    let activeApi = "strcpy";
+    const apiTabs = document.getElementById("apiTabs");
+    const srcInput = document.getElementById("srcInput");
+    const dstSlider = document.getElementById("dstSlider");
+    const dstVal = document.getElementById("dstVal");
+    const lenSlider = document.getElementById("lenSlider");
+    const lenVal = document.getElementById("lenVal");
+    const sizeStrip = document.getElementById("sizeStrip");
+    const zoneHeaders = document.getElementById("zoneHeaders");
+    const dstZoneBar = document.getElementById("dstZoneBar");
+    const secZoneBar = document.getElementById("secZoneBar");
+    const memBand = document.getElementById("memBand");
+    const statusBox = document.getElementById("statusBox");
+    const implTitle = document.getElementById("implTitle");
+    const wherePill = document.getElementById("wherePill");
+    const implCode = document.getElementById("implCode");
+    const simOutput = document.getElementById("simOutput");
+
+    function byteDisp(b) {
+      if (b === 0) return "\\0";
+      if (b >= 32 && b <= 126) return String.fromCharCode(b);
+      return "?";
+    }
+    function hex2(b) {
+      return b.toString(16).toUpperCase().padStart(2, "0");
+    }
+    function escHtml(s) {
+      return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function render() {
+      apiTabs.innerHTML = "";
+      APIS.forEach((a) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "api-btn" + (a.id === activeApi ? " active" : "");
+        b.textContent = a.label;
+        b.addEventListener("click", () => { activeApi = a.id; render(); });
+        apiTabs.appendChild(b);
+      });
+
+      const SECRET_SIZE = 8;
+      const dstSize = parseInt(dstSlider.value, 10);
+      const totalMem = dstSize + SECRET_SIZE;
+      dstVal.textContent = String(dstSize);
+
+      lenSlider.max = String(totalMem);
+      if (parseInt(lenSlider.value, 10) > totalMem) lenSlider.value = String(totalMem);
+
+      const apiMeta = APIS.find((a) => a.id === activeApi);
+      lenSlider.disabled = !apiMeta.hasN;
+      const n = parseInt(lenSlider.value, 10);
+      lenVal.textContent = apiMeta.hasN ? String(n) : "N/A";
+
+      // Initial memory: dst[0..dstSize-1] filled with '.', secret[0..7] = "KEY=9F2\0"
+      const secretBytes = [0x4B, 0x45, 0x59, 0x3D, 0x39, 0x46, 0x32, 0x00];
+      const mem = new Array(dstSize).fill(0x2E).concat(secretBytes);
+      const kind = new Array(totalMem).fill("untouched");
+      const src = srcInput.value;
+      const srcBytes = Array.from(src).map((ch) => ch.charCodeAt(0) & 0xff);
+
+      let retDesc = "";
+      let callStr = "";
+      let writeOverflow = false;
+
+      if (activeApi === "strcpy") {
+        callStr = `strcpy(dst, "${src}");`;
+        const total = Math.min(srcBytes.length + 1, totalMem);
+        for (let i = 0; i < total; i++) {
+          const val = i < srcBytes.length ? srcBytes[i] : 0x00;
+          mem[i] = val;
+          kind[i] = i >= dstSize ? "ovf" : (val === 0 ? "nul" : "data");
+          if (i >= dstSize) writeOverflow = true;
+        }
+        retDesc = "Returns dst (no truncation/length indicator)";
+      } else {
+        callStr = `strncpy(dst, "${src}", ${n});`;
+        let i = 0;
+        for (; i < n && i < srcBytes.length && i < totalMem; i++) {
+          mem[i] = srcBytes[i];
+          kind[i] = i >= dstSize ? "ovf" : "data";
+          if (i >= dstSize) writeOverflow = true;
+        }
+        for (; i < n && i < totalMem; i++) {
+          mem[i] = 0x00;
+          kind[i] = i >= dstSize ? "ovf" : (i === srcBytes.length ? "nul" : "pad");
+          if (i >= dstSize) writeOverflow = true;
+        }
+        retDesc = "Returns dst (silent truncation; omits \\0 if strlen(src) >= n)";
+      }
+
+      // Render size summary strip & proportional zone bars
+      const srcLen = srcBytes.length;
+      const needed = srcLen + 1;
+      const srcFits = needed <= dstSize;
+      const nTooBig = apiMeta.hasN && n > dstSize;
+      sizeStrip.innerHTML =
+        `<div class="size-pill ${srcFits ? "ok" : "danger"}"><span class="s-lbl">src</span> strlen(src) = ${srcLen} (${needed} bytes incl. \\0)</div>` +
+        `<div class="size-pill"><span class="s-lbl">dst</span> sizeof(dst) = ${dstSize} bytes (max ${dstSize - 1} chars + \\0)</div>` +
+        (apiMeta.hasN
+          ? `<div class="size-pill ${nTooBig ? "danger" : "ok"}"><span class="s-lbl">bound</span> n = ${n} ${nTooBig ? "(&gt; sizeof(dst)!)" : "(&le; sizeof(dst))"}</div>`
+          : `<div class="size-pill danger"><span class="s-lbl">bound</span> None (unbounded!)</div>`);
+
+      zoneHeaders.style.gridTemplateColumns = `${dstSize}fr ${SECRET_SIZE}fr`;
+      dstZoneBar.textContent = `dst[${dstSize}] (${dstSize} bytes)`;
+      secZoneBar.className = "zone-bar sec" + (writeOverflow ? " corrupted" : "");
+      secZoneBar.textContent = writeOverflow
+        ? "Adjacent Stack Memory (OVERWRITTEN!)"
+        : "Adjacent Stack Memory";
+
+      // Render memory band
+      memBand.style.gridTemplateColumns = `repeat(${totalMem}, minmax(44px, 1fr))`;
+      memBand.innerHTML = "";
+      mem.forEach((b, idx) => {
+        const div = document.createElement("div");
+        let cls = "mcell " + (idx < dstSize ? "dst-zone" : "sec-zone");
+        if (kind[idx] === "data") cls += " c-data";
+        else if (kind[idx] === "nul") cls += " c-nul";
+        else if (kind[idx] === "pad") cls += " c-pad";
+        else if (kind[idx] === "ovf") cls += " c-ovf";
+        div.className = cls;
+        div.innerHTML = `<div class="m-idx">${idx < dstSize ? "[" + idx + "]" : "+" + (idx - dstSize + 1)}</div><div class="m-ch">${byteDisp(b)}</div><div class="m-hx">${hex2(b)}</div>`;
+        memBand.appendChild(div);
+      });
+
+      // Simulated printf("%s", dst) reads until first 0x00 in mem
+      let outChars = [];
+      let readOOB = false;
+      for (let i = 0; i < mem.length; i++) {
+        if (mem[i] === 0x00) break;
+        if (i >= dstSize) readOOB = true;
+        outChars.push(String.fromCharCode(mem[i]));
+      }
+      const printed = outChars.join("");
+
+      const padCount = kind.filter((k) => k === "pad").length;
+      if (writeOverflow) {
+        statusBox.className = "callout danger";
+        const why = activeApi === "strcpy"
+          ? `<code>strcpy()</code> has no size parameter and blindly writes past <code>dst[${dstSize - 1}]</code> (including the trailing <code>\\0</code>).`
+          : (activeApi === "strncpy"
+              ? `Passing <code>n = ${n} &gt; sizeof(dst) (${dstSize})</code> causes <code>strncpy()</code> to write past <code>dst[${dstSize - 1}]</code>—even if <code>src</code> is empty (via zero-padding)!`
+              : `Caller passed <code>n = ${n} &gt; sizeof(dst) (${dstSize})</code>! Even bounded functions trust the <code>n</code> argument you give them.`);
+        statusBox.innerHTML = `<strong>WRITE OVERFLOW (CWE-787 / CWE-121):</strong> ${why}`;
+      } else if (readOOB) {
+        statusBox.className = "callout danger";
+        const why = n === 0 && apiMeta.hasN
+          ? `With <code>n = 0</code>, <code>${activeApi}()</code> writes nothing to <code>dst</code>, leaving it uninitialized with no <code>\\0</code>—so <code>printf("%s", dst)</code> reads past <code>dst[]</code>!`
+          : `<code>dst[0..${dstSize - 1}]</code> has no <code>\\0</code>, so <code>printf("%s", dst)</code> keeps reading past <code>dst[]</code> into adjacent stack memory!`;
+        statusBox.innerHTML = `<strong>MISSING NUL TERMINATOR &rarr; OOB READ LEAK (CWE-170 / CWE-125):</strong> ${why}`;
+      } else if (padCount > 0) {
+        statusBox.className = "callout warn";
+        statusBox.innerHTML = `<strong>Wasteful Zero-Padding:</strong> <code>strncpy</code> unconditionally wrote <strong>${padCount} extra zero bytes</strong> after the NUL terminator. Safe here (<code>n &lt;= ${dstSize}</code>), but pure CPU overhead at scale.`;
+      } else {
+        statusBox.className = "callout ok";
+        statusBox.innerHTML = `<strong>Safe Bounded Operation:</strong> <code>dst[${dstSize}]</code> stays within bounds and is properly NUL-terminated.`;
+      }
+
+      // Render internal C implementation + where-applicable badge
+      implTitle.innerHTML = `How <code>${activeApi}()</code> Works Internally`;
+      wherePill.textContent = apiMeta.where;
+      wherePill.className = "where-pill " + apiMeta.whereCls;
+      implCode.innerHTML = IMPLS[activeApi].map((line) => {
+        let hl = "";
+        if (writeOverflow && (line.role === "ovf" || (activeApi === "strncpy" && line.role === "pad"))) hl = "hl-danger";
+        else if (readOOB && line.role === "oob") hl = "hl-danger";
+        else if (padCount > 0 && line.role === "pad") hl = "hl-warn";
+        else if (!writeOverflow && !readOOB && line.role === "ok") hl = "hl-ok";
+        return `<span class="code-line ${hl}">${line.t}</span>`;
+      }).join("");
+
+      const printfBad = writeOverflow || readOOB;
+      let printfTag = "";
+      if (writeOverflow && readOOB) printfTag = "  [WROTE & READ PAST dst[]!]";
+      else if (writeOverflow) printfTag = "  [OVERFLOWED \\0 PAST dst[]!]";
+      else if (readOOB) printfTag = "  [OOB READ PAST dst[]!]";
+
+      simOutput.innerHTML =
+        `<div><span style="color:#94a3b8;">// Call:</span> ${escHtml(callStr)}</div>` +
+        `<div><span style="color:#94a3b8;">// Return:</span> ${escHtml(retDesc)}</div>` +
+        `<div style="margin-top:6px;"><span style="color:#94a3b8;">printf("%s\\n", dst) &rarr;</span> <strong style="color:${printfBad ? "#f87171" : "#34d399"}">"${escHtml(printed)}"</strong>${printfTag ? `<span style="color:#f87171;font-weight:700;">${printfTag}</span>` : ""}</div>`;
+    }
+
+    srcInput.addEventListener("input", render);
+    dstSlider.addEventListener("input", render);
+    lenSlider.addEventListener("input", render);
+    render();
+  </script>
+</body>
+</html>

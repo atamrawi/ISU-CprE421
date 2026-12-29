@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NOP-Sled &amp; Shellcode Payload Builder</title>
+  <style>
+    :root {
+      --bg: #f8fafc; --card: #ffffff; --border: #e2e8f0; --text: #0f172a; --muted: #475569;
+      --accent: #2563eb; --accent-soft: #eff6ff; --success: #059669; --success-soft: #ecfdf5;
+      --warn: #d97706; --warn-soft: #fffbeb; --danger: #dc2626; --danger-soft: #fef2f2;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.5; -webkit-font-smoothing: antialiased;
+    }
+    .container { max-width: 1180px; margin: 0 auto; padding: 26px 26px 48px; }
+    h1 { margin: 0 0 6px; font-size: 1.6rem; letter-spacing: -0.02em; }
+    .subtitle { margin: 0 0 18px; color: var(--muted); font-size: 0.94rem; }
+    code {
+      font-family: var(--mono); font-size: 0.88em; background: #f1f5f9;
+      padding: 1px 5px; border-radius: 4px;
+    }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 20px 22px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04); margin-bottom: 16px;
+    }
+    .card-title {
+      margin: 0 0 12px; font-size: 1rem; font-weight: 700;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .toggle-group {
+      display: inline-flex; border: 1px solid var(--border); border-radius: 9px; overflow: hidden;
+    }
+    .toggle-btn {
+      border: none; background: transparent; color: var(--muted); padding: 8px 14px;
+      font-size: 0.84rem; font-weight: 650; cursor: pointer;
+    }
+    .toggle-btn + .toggle-btn { border-left: 1px solid var(--border); }
+    .toggle-btn.active { background: var(--accent); color: #ffffff; }
+
+    .controls-row {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px;
+    }
+    .sliders { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 14px; }
+    .ctrl-box { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+    .ctrl-box label { display: block; font-size: 0.8rem; font-weight: 700; color: var(--muted); margin-bottom: 6px; }
+    .ctrl-box input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+
+    .mem-track {
+      display: flex; flex-wrap: wrap; gap: 4px; background: var(--bg); padding: 12px;
+      border-radius: 10px; border: 1px solid var(--border);
+    }
+    .tcell {
+      min-width: 30px; padding: 6px 6px; border-radius: 6px; text-align: center;
+      font-family: var(--mono); font-size: 0.76rem; font-weight: 750; border: 1.5px solid var(--border);
+      cursor: pointer; transition: transform 0.1s ease;
+    }
+    .tcell:hover { transform: translateY(-1px); }
+    .t-pad { background: #e2e8f0; color: #334155; }
+    .t-ebp { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+    .t-ret { background: #dbeafe; color: #1e40af; border-color: #93c5fd; }
+    .t-nop { background: #ecfdf5; color: #065f46; border-color: #6ee7b7; }
+    .t-sc  { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
+    .t-hit { outline: 3px solid #2563eb; transform: scale(1.08); z-index: 2; }
+
+    .legend {
+      display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.78rem; color: var(--muted); margin-top: 10px;
+    }
+    .swatch { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 5px; vertical-align: middle; border: 1px solid #cbd5e1; }
+
+    .stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+    .stat { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+    .stat-k { font-size: 0.72rem; text-transform: uppercase; font-weight: 700; color: var(--muted); }
+    .stat-v { font-family: var(--mono); font-size: 1rem; font-weight: 800; margin-top: 2px; }
+
+    .btn-primary {
+      border: 1px solid var(--accent); background: var(--accent); color: #ffffff;
+      padding: 8px 15px; border-radius: 9px; font-size: 0.85rem; font-weight: 650; cursor: pointer;
+    }
+    .outcome {
+      margin-top: 12px; padding: 13px 15px; border-radius: 10px; border: 1.5px solid var(--border); font-size: 0.9rem;
+    }
+    .outcome.ok { background: var(--success-soft); border-color: #a7f3d0; color: #065f46; }
+    .outcome.danger { background: var(--danger-soft); border-color: #fecaca; color: #991b1b; }
+    .outcome.warn { background: var(--warn-soft); border-color: #fcd34d; color: #92400e; }
+
+    @media (max-width: 780px) {
+      .sliders, .stat-row { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <h1>NOP-Sled &amp; Shellcode Payload Builder</h1>
+    <p class="subtitle">
+      Compare <strong>Large-Buffer</strong> vs. <strong>Small-Buffer</strong> NOP-sled payload layouts, adjust the <code>0x90</code> sled width, and click or slide to aim <code>%eip</code> into the landing zone.
+    </p>
+
+    <section class="card">
+      <div class="controls-row">
+        <div class="toggle-group">
+          <button class="toggle-btn active" id="layLargeBtn" type="button">Large Buffer (Sled + Shellcode Inside)</button>
+          <button class="toggle-btn" id="laySmallBtn" type="button">Small Buffer (Sled + Shellcode After RET)</button>
+        </div>
+      </div>
+
+      <div class="sliders">
+        <div class="ctrl-box">
+          <label for="nopSlider">NOP Sled Size (<code>0x90</code>): <strong id="nopVal">12</strong> bytes</label>
+          <input id="nopSlider" type="range" min="1" max="24" value="12" />
+        </div>
+        <div class="ctrl-box">
+          <label for="eipSlider">Guessed Jump Offset (<code>%eip</code>): <strong id="eipVal">+4</strong> (<code id="eipAddr">0xFFFFCEE8</code>)</label>
+          <input id="eipSlider" type="range" min="0" max="35" value="4" />
+        </div>
+      </div>
+
+      <div class="card-title" style="margin-top:4px;">
+        <span>Stack Byte Map (Low Addr &larr; &rarr; High Addr &mdash; click any byte to aim <code>%eip</code>)</span>
+        <button class="btn-primary" id="execRetBtn" type="button">Execute <code>ret</code></button>
+      </div>
+      <div class="mem-track" id="memTrack"></div>
+
+      <div class="legend">
+        <span><span class="swatch" style="background:#ecfdf5;border-color:#6ee7b7;"></span><code>90</code> NOP Sled</span>
+        <span><span class="swatch" style="background:#fee2e2;border-color:#fca5a5;"></span><code>SC0..SC</code> Shellcode</span>
+        <span><span class="swatch" style="background:#e2e8f0;"></span>Padding</span>
+        <span><span class="swatch" style="background:#fef3c7;border-color:#fcd34d;"></span>Saved <code>%ebp</code></span>
+        <span><span class="swatch" style="background:#dbeafe;border-color:#93c5fd;"></span>Saved <code>%eip</code> (RET)</span>
+      </div>
+
+      <div class="stat-row">
+        <div class="stat"><div class="stat-k">Landing Zone Width</div><div class="stat-v" id="zoneStat"></div></div>
+        <div class="stat"><div class="stat-k">Effective Stack Hit Odds</div><div class="stat-v" id="oddsStat"></div></div>
+        <div class="stat"><div class="stat-k">Shellcode Bytes</div><div class="stat-v">10 bytes (model)</div></div>
+      </div>
+
+      <div class="outcome ok" id="nopOutcome"></div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const layLargeBtn = document.getElementById("layLargeBtn");
+      const laySmallBtn = document.getElementById("laySmallBtn");
+      const nopSlider = document.getElementById("nopSlider");
+      const eipSlider = document.getElementById("eipSlider");
+      const nopVal = document.getElementById("nopVal");
+      const eipVal = document.getElementById("eipVal");
+      const eipAddr = document.getElementById("eipAddr");
+      const memTrack = document.getElementById("memTrack");
+      const zoneStat = document.getElementById("zoneStat");
+      const oddsStat = document.getElementById("oddsStat");
+      const execRetBtn = document.getElementById("execRetBtn");
+      const nopOutcome = document.getElementById("nopOutcome");
+
+      let layout = "large";
+
+      function buildCells() {
+        const nops = parseInt(nopSlider.value, 10);
+        const scLen = 10;
+        const cells = [];
+        if (layout === "large") {
+          for (let i = 0; i < nops; i++) cells.push({ kind: "nop", txt: "90" });
+          for (let i = 0; i < scLen; i++) cells.push({ kind: "sc", txt: i === 0 ? "SC0" : "SC" });
+          const pad = Math.max(2, 26 - nops - scLen);
+          for (let i = 0; i < pad; i++) cells.push({ kind: "pad", txt: "CC" });
+          for (let i = 0; i < 4; i++) cells.push({ kind: "ebp", txt: "EBP" });
+          for (let i = 0; i < 4; i++) cells.push({ kind: "ret", txt: "RET" });
+        } else {
+          for (let i = 0; i < 4; i++) cells.push({ kind: "pad", txt: "AA" });
+          for (let i = 0; i < 4; i++) cells.push({ kind: "ebp", txt: "EBP" });
+          for (let i = 0; i < 4; i++) cells.push({ kind: "ret", txt: "RET" });
+          for (let i = 0; i < nops; i++) cells.push({ kind: "nop", txt: "90" });
+          for (let i = 0; i < scLen; i++) cells.push({ kind: "sc", txt: i === 0 ? "SC0" : "SC" });
+        }
+        return cells;
+      }
+
+      function renderNop() {
+        const nops = parseInt(nopSlider.value, 10);
+        const cells = buildCells();
+        eipSlider.max = String(cells.length - 1);
+        if (parseInt(eipSlider.value, 10) >= cells.length) eipSlider.value = String(cells.length - 1);
+
+        const jumpIdx = parseInt(eipSlider.value, 10);
+        const guessed = (0xFFFFCEE4 + jumpIdx) >>> 0;
+        nopVal.textContent = String(nops);
+        eipVal.textContent = `+${jumpIdx}`;
+        eipAddr.textContent = "0x" + guessed.toString(16).toUpperCase();
+
+        memTrack.innerHTML = "";
+        cells.forEach((c, idx) => {
+          const div = document.createElement("div");
+          div.className = "tcell t-" + c.kind + (idx === jumpIdx ? " t-hit" : "");
+          div.textContent = c.txt;
+          div.title = `Offset +${idx} (0x${((0xFFFFCEE4 + idx) >>> 0).toString(16).toUpperCase()})`;
+          div.addEventListener("click", () => {
+            eipSlider.value = String(idx);
+            renderNop();
+          });
+          memTrack.appendChild(div);
+        });
+
+        const firstNop = cells.findIndex((c) => c.kind === "nop");
+        const firstSc = cells.findIndex((c) => c.kind === "sc");
+        zoneStat.textContent = `${nops} + 1 = ${nops + 1} valid bytes`;
+        oddsStat.textContent = `${nops + 1}x wider than a 1-byte exact guess`;
+
+        const landed = cells[jumpIdx];
+        if (landed.kind === "nop") {
+          nopOutcome.className = "outcome ok";
+          nopOutcome.innerHTML = `<strong>EXPLOIT SUCCEEDS:</strong> <code>%eip</code> landed at offset <code>+${jumpIdx}</code> inside the <code>0x90</code> NOP sled, slid down ${firstSc - jumpIdx} NOPs into <code>SC0</code>, and ran the shellcode!`;
+        } else if (jumpIdx === firstSc) {
+          nopOutcome.className = "outcome ok";
+          nopOutcome.innerHTML = `<strong>DIRECT HIT:</strong> <code>%eip</code> landed directly on byte 0 of shellcode (<code>SC0</code>).`;
+        } else if (landed.kind === "sc") {
+          nopOutcome.className = "outcome warn";
+          nopOutcome.innerHTML = `<strong>MID-SHELLCODE JUMP (SIGILL / Crash):</strong> Jumping into the middle of multi-byte shellcode opcodes (<code>+${jumpIdx}</code>) decodes garbage instructions!`;
+        } else {
+          nopOutcome.className = "outcome danger";
+          nopOutcome.innerHTML = `<strong>CRASH (SIGSEGV / SIGILL):</strong> <code>%eip</code> landed on <code>${landed.txt}</code> outside the sled/shellcode at offset <code>+${jumpIdx}</code> (NOP sled starts at <code>+${firstNop}</code>).`;
+        }
+      }
+
+      layLargeBtn.addEventListener("click", () => {
+        layout = "large"; layLargeBtn.classList.add("active"); laySmallBtn.classList.remove("active"); renderNop();
+      });
+      laySmallBtn.addEventListener("click", () => {
+        layout = "small"; laySmallBtn.classList.add("active"); layLargeBtn.classList.remove("active"); renderNop();
+      });
+      nopSlider.addEventListener("input", renderNop);
+      eipSlider.addEventListener("input", renderNop);
+      execRetBtn.addEventListener("click", renderNop);
+
+      renderNop();
+    })();
+  </script>
+</body>
+</html>
