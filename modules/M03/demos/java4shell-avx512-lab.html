@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Java4Shell: Base64 Decoding &amp; Heap Buffer Overflow</title>
+  <style>
+    :root {
+      --bg: #f8fafc; --card: #ffffff; --border: #e2e8f0; --text: #0f172a; --muted: #64748b;
+      --accent: #2563eb; --accent-soft: #eff6ff; --success: #059669; --success-soft: #ecfdf5;
+      --warn: #d97706; --warn-soft: #fffbeb; --danger: #dc2626; --danger-soft: #fef2f2;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.5; -webkit-font-smoothing: antialiased;
+    }
+    .container { max-width: 1220px; margin: 0 auto; padding: 26px 26px 48px; }
+
+    /* Header */
+    .header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 14px; margin-bottom: 18px;
+    }
+    h1 { margin: 0; font-size: 1.55rem; font-weight: 750; letter-spacing: -0.02em; }
+    .subtitle { margin: 4px 0 0; color: var(--muted); font-size: 0.92rem; }
+    code {
+      font-family: var(--mono); font-size: 0.88em; background: #f1f5f9;
+      padding: 1px 5px; border-radius: 4px;
+    }
+
+    .switch {
+      display: inline-flex; background: #e2e8f0; padding: 4px; border-radius: 10px; gap: 4px;
+    }
+    .switch-btn {
+      border: none; background: transparent; color: var(--muted); font-size: 0.84rem; font-weight: 700;
+      padding: 8px 15px; border-radius: 7px; cursor: pointer; white-space: nowrap; transition: all 0.14s ease;
+    }
+    .switch-btn.active {
+      background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+    }
+    .switch-btn.active.ok     { color: var(--success); }
+    .switch-btn.active.danger { color: var(--danger); }
+    .switch-btn.active.blue   { color: var(--accent); }
+
+    /* Cards */
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 18px 22px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04); margin-bottom: 16px;
+    }
+    .card-title {
+      margin: 0 0 12px; font-size: 1rem; font-weight: 750;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .badge {
+      font-size: 0.74rem; font-weight: 800; padding: 3px 10px; border-radius: 999px; white-space: nowrap;
+    }
+    .badge.ok     { background: var(--success-soft); color: var(--success); }
+    .badge.danger { background: var(--danger-soft); color: var(--danger); }
+    .badge.info   { background: var(--accent-soft); color: var(--accent); }
+
+    /* Java Snippet */
+    pre.code {
+      margin: 0 0 14px; padding: 13px 16px; border-radius: 10px; background: #0f172a; color: #e2e8f0;
+      font-family: var(--mono); font-size: 0.83rem; line-height: 1.65; overflow-x: auto;
+    }
+    .kw  { color: #93c5fd; }
+    .ty  { color: #6ee7b7; }
+    .cmt { color: #94a3b8; }
+    .hl-ok  { background: rgba(5, 150, 105, 0.32); padding: 1px 5px; border-radius: 4px; color: #a7f3d0; font-weight: 700; }
+    .hl-bad { background: rgba(220, 38, 38, 0.35); padding: 1px 5px; border-radius: 4px; color: #fecaca; font-weight: 700; }
+    .hl-purp { background: rgba(124, 58, 237, 0.32); padding: 1px 5px; border-radius: 4px; color: #ddd6fe; font-weight: 700; }
+
+    /* Base64 Decoding Strip */
+    .b64-rule {
+      font-size: 0.85rem; color: var(--muted); margin: -4px 0 14px;
+    }
+    .chunks-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px;
+    }
+    @media (max-width: 780px) { .chunks-grid { grid-template-columns: repeat(2, 1fr); } }
+    .chunk-box {
+      border: 1.5px solid var(--border); border-radius: 10px; padding: 10px 12px;
+      background: var(--bg); text-align: center;
+    }
+    .chunk-box.bad { border-color: var(--danger); background: var(--danger-soft); }
+    .chunk-box.ok  { border-color: #93c5fd; background: var(--accent-soft); }
+    .chunk-in {
+      font-family: var(--mono); font-size: 0.96rem; font-weight: 800; color: var(--text);
+    }
+    .chunk-arrow { font-size: 0.78rem; color: var(--muted); margin: 3px 0; font-weight: 700; }
+    .chunk-out {
+      font-family: var(--mono); font-size: 0.92rem; font-weight: 800; color: var(--accent);
+    }
+    .chunk-box.bad .chunk-in,
+    .chunk-box.bad .chunk-out { color: var(--danger); }
+    .chunk-sub { font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
+    .chunk-box.bad .chunk-sub { color: #991b1b; font-weight: 700; }
+
+    .calc-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 11px 16px;
+      font-family: var(--mono); font-size: 0.84rem;
+    }
+    .calc-bar .hi-ok  { color: #6ee7b7; font-weight: 800; }
+    .calc-bar .hi-bad { color: #f87171; font-weight: 800; }
+
+    /* Contiguous Heap Strip (12 B dst : 52 B adjacent = 64 B total AVX-512 write!) */
+    .adj-banner {
+      text-align: center; font-size: 0.79rem; font-weight: 700; color: var(--muted);
+      background: var(--bg); border: 1px dashed #cbd5e1; border-radius: 8px;
+      padding: 5px 10px; margin-bottom: 12px;
+    }
+    .heap-row {
+      display: grid; grid-template-columns: 12fr 52fr; gap: 0; border-radius: 12px; overflow: hidden;
+      border: 2px solid #94a3b8; margin-bottom: 14px;
+    }
+    @media (max-width: 820px) { .heap-row { grid-template-columns: 1fr; } }
+
+    .obj-box {
+      padding: 15px 16px; display: flex; flex-direction: column; justify-content: space-between;
+      transition: all 0.2s ease;
+    }
+    .obj-box.dst-obj {
+      background: var(--accent-soft); border-right: 3px dashed #0f172a;
+    }
+    .obj-box.adj-obj { background: #f5f3ff; }
+    .obj-box.adj-obj.smashed { background: var(--danger-soft); }
+    .obj-top {
+      display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; flex-wrap: wrap;
+    }
+    .obj-name { font-family: var(--mono); font-size: 0.9rem; font-weight: 800; }
+    .obj-addr { font-family: var(--mono); font-size: 0.74rem; font-weight: 700; color: var(--muted); }
+    .obj-body { font-family: var(--mono); font-size: 0.82rem; color: var(--text); margin-bottom: 6px; }
+    .obj-box.adj-obj.smashed .obj-name,
+    .obj-box.adj-obj.smashed .obj-body { color: var(--danger); }
+    .obj-foot { font-size: 0.76rem; font-weight: 700; color: var(--muted); }
+    .obj-box.adj-obj.smashed .obj-foot { color: #991b1b; }
+
+    /* Visual 64-byte Write Ruler aligned 12fr : 52fr */
+    .ruler-wrap { margin-bottom: 14px; }
+    .ruler-label {
+      display: flex; justify-content: space-between; font-size: 0.82rem; font-weight: 750; margin-bottom: 6px; flex-wrap: wrap; gap: 8px;
+    }
+    .ruler-track {
+      position: relative; height: 28px; background: #e2e8f0; border-radius: 8px; overflow: hidden;
+    }
+    .ruler-boundary {
+      position: absolute; left: 18.75%; top: 0; bottom: 0; width: 3px; background: #0f172a; z-index: 4;
+    }
+    .ruler-fill {
+      height: 100%; transition: width 0.3s ease, background 0.2s ease;
+      display: flex; align-items: center; padding-left: 10px;
+      font-family: var(--mono); font-size: 0.78rem; font-weight: 800; color: #fff; white-space: nowrap;
+    }
+    .ruler-fill.ok  { background: var(--success); }
+    .ruler-fill.bad { background: var(--danger); }
+    .ruler-ticks {
+      display: grid; grid-template-columns: 12fr 52fr; font-family: var(--mono); font-size: 0.73rem;
+      color: var(--muted); margin-top: 5px; font-weight: 700;
+    }
+    .ruler-ticks div:last-child { display: flex; justify-content: space-between; padding-left: 6px; }
+
+    /* Outcome Box */
+    .outcome {
+      padding: 13px 16px; border-radius: 10px; border: 1.5px solid var(--border);
+      font-size: 0.91rem; font-weight: 600;
+    }
+    .outcome.ok     { background: var(--success-soft); border-color: #6ee7b7; color: #065f46; }
+    .outcome.danger { background: var(--danger-soft);  border-color: #fca5a5; color: #991b1b; }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <div class="header">
+      <div>
+        <h1>Java4Shell: Base64 Decoding &amp; Heap Buffer Overflow</h1>
+        <p class="subtitle">
+          See how Base64 maps 4 characters &rarr; 3 bytes, why malformed <code>=</code> padding underflows the length to <code>-1</code>, and how a 64-byte AVX-512 write overflows into the next heap object.
+        </p>
+      </div>
+      <div class="switch" id="modeSwitch" role="tablist">
+        <button type="button" class="switch-btn ok active" data-mode="valid">1. Valid Base64 ("Hello World!")</button>
+        <button type="button" class="switch-btn danger" data-mode="attack">2. Malformed Padding (Overflow!)</button>
+        <button type="button" class="switch-btn blue" data-mode="patched">3. Patched JVM (Blocked)</button>
+      </div>
+    </div>
+
+    <!-- 1. Java Code + Base64 Decoding & Length Math -->
+    <section class="card">
+      <div class="card-title">
+        <span>1. Java Code &amp; Base64 Tail-Length Math (<code>3 &minus; count('=')</code>)</span>
+        <span class="badge info" id="lenBadge">16 Base64 chars &rarr; 12 bytes</span>
+      </div>
+      <pre class="code" id="javaCode"></pre>
+      <p class="b64-rule" id="b64Rule"></p>
+      <div class="chunks-grid" id="chunksGrid"></div>
+      <div class="calc-bar" id="calcBar"></div>
+    </section>
+
+    <!-- 2. Contiguous JVM Heap Memory -->
+    <section class="card">
+      <div class="card-title">
+        <span>2. Contiguous JVM Heap Memory (<code>0x7000</code> &rarr; <code>0x703F</code>, 64 Bytes)</span>
+        <span class="badge ok" id="statusBadge">SAFE (12 / 12 B)</span>
+      </div>
+
+      <div class="adj-banner">The JVM allocates objects back-to-back on the heap &mdash; the dashed line is the end of <code>byte[12] dst</code></div>
+
+      <div class="heap-row">
+        <div class="obj-box dst-obj">
+          <div class="obj-top">
+            <span class="obj-name">byte[12] dst</span>
+            <span class="obj-addr">0x7000–0x700B</span>
+          </div>
+          <div class="obj-body" id="dstBody">"Hello World!"</div>
+          <div class="obj-foot">Exact size: 12 bytes</div>
+        </div>
+
+        <div class="obj-box adj-obj" id="adjBox">
+          <div class="obj-top">
+            <span class="obj-name">Next Heap Object: UserSession (Adjacent!)</span>
+            <span class="obj-addr">0x700C–0x703F (52 bytes)</span>
+          </div>
+          <div class="obj-body" id="adjBody">Object Header + isAdmin = false + userId = 42</div>
+          <div class="obj-foot" id="adjFoot">Completely intact</div>
+        </div>
+      </div>
+
+      <div class="ruler-wrap">
+        <div class="ruler-label">
+          <span>AVX-512 Vector Write (512 bits = up to 64 bytes at once, starting at <code>0x7000</code>):</span>
+          <span id="writeSummary" style="font-family:var(--mono);"></span>
+        </div>
+        <div class="ruler-track">
+          <div class="ruler-boundary" title="End of 12-byte dst[] (0x700C)"></div>
+          <div class="ruler-fill ok" id="rulerFill"></div>
+        </div>
+        <div class="ruler-ticks">
+          <span>0x7000 (0 B)</span>
+          <div>
+            <span>&uarr; 0x700C (12 B = end of dst)</span>
+            <span>0x703F (64 B = full AVX-512 register)</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="outcome ok" id="outcomeBox"></div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      let mode = "valid"; // start on Valid so students understand normal Base64 first!
+
+      const modeSwitch = document.getElementById("modeSwitch");
+      const javaCode = document.getElementById("javaCode");
+      const lenBadge = document.getElementById("lenBadge");
+      const b64Rule = document.getElementById("b64Rule");
+      const chunksGrid = document.getElementById("chunksGrid");
+      const calcBar = document.getElementById("calcBar");
+      const statusBadge = document.getElementById("statusBadge");
+      const dstBody = document.getElementById("dstBody");
+      const adjBox = document.getElementById("adjBox");
+      const adjBody = document.getElementById("adjBody");
+      const adjFoot = document.getElementById("adjFoot");
+      const writeSummary = document.getElementById("writeSummary");
+      const rulerFill = document.getElementById("rulerFill");
+      const outcomeBox = document.getElementById("outcomeBox");
+
+      function render() {
+        modeSwitch.querySelectorAll(".switch-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.mode === mode);
+        });
+
+        const inputSpan = mode === "valid"
+          ? `<span class="hl-ok">"SGVsbG8gV29ybGQh"</span> <span class="cmt">// 16 chars (0 '=' padding) -> "Hello World!"</span>`
+          : `<span class="hl-bad">"SGVsbG8gV29y===="</span> <span class="cmt">// 16 chars (4 '=' padding in last block!)</span>`;
+
+        const catchComment = mode === "valid"
+          ? `<span class="cmt">// not triggered</span>`
+          : mode === "attack"
+            ? `<span class="hl-bad">// caught, server keeps running — heap write is NOT rolled back!</span>`
+            : `<span class="hl-ok">// caught safely — 0 OOB bytes were written before throw</span>`;
+
+        const afterLine = mode === "attack"
+          ? `<span class="kw">if</span> (<span class="hl-purp">session</span>.isAdmin) grantAdminAccess(); <span class="hl-bad">// NOW TRUE! Corrupted by the 52-byte overflow!</span>`
+          : `<span class="kw">if</span> (<span class="hl-purp">session</span>.isAdmin) grantAdminAccess(); <span class="hl-ok">// false (intact)</span>`;
+
+        javaCode.innerHTML = [
+          `<span class="ty">UserSession</span> <span class="hl-purp">session</span> = <span class="kw">new</span> UserSession(); <span class="cmt">// adjacent on heap at 0x700C (isAdmin = false)</span>`,
+          `<span class="ty">String</span> input = ${inputSpan};`,
+          `<span class="kw">try</span> {`,
+          `    <span class="ty">byte</span>[] dst = Base64.getDecoder().decode(input); <span class="cmt">// allocates byte[12] at 0x7000</span>`,
+          `} <span class="kw">catch</span> (<span class="ty">IllegalArgumentException</span> e) { ${catchComment} }`,
+          afterLine
+        ].join("\n");
+
+        if (mode === "valid") {
+          lenBadge.className = "badge info";
+          lenBadge.textContent = "Last block: 3 − 0 = +3 bytes";
+          b64Rule.innerHTML = `Each 4-char Base64 block decodes to <code>3 &minus; count('=')</code> bytes (valid padding is 0, 1, or 2 <code>=</code> chars &rarr; 3, 2, or 1 bytes).`;
+
+          const chunks = [
+            { in: "SGVs", out: "\"Hel\"", sub: "3 − 0 = 3 bytes" },
+            { in: "bG8g", out: "\"lo \"", sub: "3 − 0 = 3 bytes" },
+            { in: "V29y", out: "\"Wor\"", sub: "3 − 0 = 3 bytes" },
+            { in: "bGQh", out: "\"ld!\"", sub: "3 − 0 = 3 bytes" }
+          ];
+          chunksGrid.innerHTML = chunks.map((c) => `
+            <div class="chunk-box ok">
+              <div class="chunk-in">${c.in}</div>
+              <div class="chunk-arrow">&darr; 4 chars &rarr; 3 bytes</div>
+              <div class="chunk-out">${c.out}</div>
+              <div class="chunk-sub">${c.sub}</div>
+            </div>
+          `).join("");
+
+          calcBar.innerHTML =
+            `<span>Last block: 3 &minus; 0 padding = <span class="hi-ok">+3 bytes</span> (Total = 12 bytes)</span>` +
+            `<span class="hi-ok">AVX-512 mask = 12 bytes ON &rarr; writes 12 B</span>`;
+
+          statusBadge.className = "badge ok";
+          statusBadge.textContent = "SAFE (12 / 12 B)";
+          dstBody.textContent = "\"Hello World!\" (12 bytes)";
+          adjBox.classList.remove("smashed");
+          adjBody.textContent = "Object Header + isAdmin = false + userId = 42";
+          adjFoot.textContent = "Completely untouched!";
+          writeSummary.textContent = "12 bytes written (fits exactly in byte[12])";
+          writeSummary.style.color = "var(--success)";
+          rulerFill.className = "ruler-fill ok";
+          rulerFill.style.width = `${(12 / 64) * 100}%`;
+          rulerFill.textContent = "12 B";
+          outcomeBox.className = "outcome ok";
+          outcomeBox.innerHTML = `<strong>Normal Decode:</strong> All 4 chunks decode cleanly into <code>"Hello World!"</code> (12 bytes). The AVX-512 mask stops at byte 12—the adjacent <code>UserSession</code> is untouched.`;
+        } else if (mode === "attack") {
+          lenBadge.className = "badge danger";
+          lenBadge.textContent = "Last block: 3 − 4 = -1 (UNDERFLOW!)";
+          b64Rule.innerHTML = `Normally a 4-char block has at most 2 <code>=</code> chars (<code>3 &minus; 2 = 1</code> byte). Sending <strong>4 <code>=</code> chars (<code>====</code>)</strong> causes the unpatched tail stub to compute <strong><code>3 &minus; 4 = -1</code></strong>!`;
+
+          const chunks = [
+            { in: "SGVs", out: "\"Hel\"", sub: "3 − 0 = 3 bytes" },
+            { in: "bG8g", out: "\"lo \"", sub: "3 − 0 = 3 bytes" },
+            { in: "V29y", out: "\"Wor\"", sub: "3 − 0 = 3 bytes" },
+            { in: "====", out: "3 − 4 = -1!", sub: "UNDERFLOW (0xFF..FF)!", bad: true }
+          ];
+          chunksGrid.innerHTML = chunks.map((c) => `
+            <div class="chunk-box ${c.bad ? "bad" : "ok"}">
+              <div class="chunk-in">${c.in}</div>
+              <div class="chunk-arrow">${c.bad ? "&darr; 4 padding '=' chars!" : "&darr; 4 chars &rarr; 3 bytes"}</div>
+              <div class="chunk-out">${c.out}</div>
+              <div class="chunk-sub">${c.sub}</div>
+            </div>
+          `).join("");
+
+          calcBar.innerHTML =
+            `<span>Last block: 3 &minus; 4 = <span class="hi-bad">-1 (low byte 0xFF = 255 &ge; 64)</span></span>` +
+            `<span class="hi-bad">AVX-512 mask = ALL 64 BYTES ON!</span>`;
+
+          statusBadge.className = "badge danger";
+          statusBadge.textContent = "HEAP OVERFLOW (+52 B)!";
+          dstBody.textContent = "12 bytes filled -> SPILLS PAST 0x700B ->";
+          adjBox.classList.add("smashed");
+          adjBody.textContent = "CLOBBERED! Header & isAdmin overwritten by 52 out-of-bounds bytes!";
+          adjFoot.textContent = "Corrupted BEFORE IllegalArgumentException!";
+          writeSummary.textContent = "64 bytes written (+52 bytes OUT OF BOUNDS!)";
+          writeSummary.style.color = "var(--danger)";
+          rulerFill.className = "ruler-fill bad";
+          rulerFill.style.width = "100%";
+          rulerFill.textContent = "64 B written -> +52 B spilled into UserSession!";
+          outcomeBox.className = "outcome danger";
+          outcomeBox.innerHTML = `<strong>Java4Shell Heap Overflow:</strong> The native AVX-512 stub writes all <strong>64 bytes FIRST</strong>—clobbering <strong>52 bytes</strong> of <code>UserSession</code>—and <em>then</em> Java throws <code>IllegalArgumentException</code>. Because Java exceptions <strong>do not roll back heap writes</strong>, once <code>catch</code> handles the error, the server keeps running with a corrupted <code>UserSession</code>!`;
+        } else {
+          lenBadge.className = "badge ok";
+          lenBadge.textContent = "Patched: Rejected Before Write";
+          b64Rule.innerHTML = `The patched OpenJDK decoder validates padding and checks that remaining length <code>&ge; 0</code> <strong>before</strong> invoking the AVX-512 vector store.`;
+
+          const chunks = [
+            { in: "SGVs", out: "\"Hel\"", sub: "3 bytes" },
+            { in: "bG8g", out: "\"lo \"", sub: "3 bytes" },
+            { in: "V29y", out: "\"Wor\"", sub: "3 bytes" },
+            { in: "====", out: "REJECTED", sub: "0 bytes written (Safe)" }
+          ];
+          chunksGrid.innerHTML = chunks.map((c) => `
+            <div class="chunk-box ok">
+              <div class="chunk-in">${c.in}</div>
+              <div class="chunk-arrow">&darr; validated first</div>
+              <div class="chunk-out">${c.out}</div>
+              <div class="chunk-sub">${c.sub}</div>
+            </div>
+          `).join("");
+
+          calcBar.innerHTML =
+            `<span>Malformed padding detected BEFORE mask calculation</span>` +
+            `<span class="hi-ok">AVX-512 mask = 0 bytes &rarr; throws IllegalArgumentException safely</span>`;
+
+          statusBadge.className = "badge ok";
+          statusBadge.textContent = "BLOCKED (0 OOB Bytes)";
+          dstBody.textContent = "Protected (no OOB write)";
+          adjBox.classList.remove("smashed");
+          adjBody.textContent = "Object Header + isAdmin = false + userId = 42";
+          adjFoot.textContent = "Completely intact!";
+          writeSummary.textContent = "0 out-of-bounds bytes written";
+          writeSummary.style.color = "var(--success)";
+          rulerFill.className = "ruler-fill ok";
+          rulerFill.style.width = "0%";
+          rulerFill.textContent = "";
+          outcomeBox.className = "outcome ok";
+          outcomeBox.innerHTML = `<strong>Patched JVM:</strong> Validates padding and length <strong>before</strong> the AVX-512 write, throwing <code>IllegalArgumentException</code> with <strong>0 out-of-bounds bytes written</strong>. When <code>catch</code> handles it, <code>UserSession</code> is completely intact.`;
+        }
+      }
+
+      modeSwitch.addEventListener("click", (e) => {
+        const b = e.target.closest(".switch-btn");
+        if (!b) return;
+        mode = b.dataset.mode;
+        render();
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>

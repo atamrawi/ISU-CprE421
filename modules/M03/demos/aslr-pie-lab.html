@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ASLR &amp; PIE Defense Visualizer</title>
+  <style>
+    :root {
+      --bg: #f8fafc; --card: #ffffff; --border: #e2e8f0; --text: #0f172a; --muted: #64748b;
+      --accent: #2563eb; --accent-soft: #eff6ff;
+      --success: #059669; --success-soft: #ecfdf5;
+      --warn: #d97706; --warn-soft: #fffbeb;
+      --danger: #dc2626; --danger-soft: #fef2f2;
+      --purple: #7c3aed; --purple-soft: #f5f3ff;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.48; -webkit-font-smoothing: antialiased;
+    }
+    .container { max-width: 1320px; margin: 0 auto; padding: 22px 26px 40px; }
+
+    /* Title & Controls */
+    .topbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 14px; margin-bottom: 16px;
+    }
+    h1 { margin: 0; font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; }
+    .subtitle { margin: 3px 0 0; color: var(--muted); font-size: 0.9rem; }
+    code {
+      font-family: var(--mono); font-size: 0.88em; background: #f1f5f9;
+      padding: 1px 5px; border-radius: 4px;
+    }
+
+    .controls-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 14px 18px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 14px; margin-bottom: 16px;
+    }
+    .ctrl-group {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 16px;
+    }
+    .toggle-box {
+      display: flex; align-items: center; gap: 8px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+      padding: 6px 10px;
+    }
+    .toggle-label {
+      font-size: 0.8rem; font-weight: 750; color: var(--text); white-space: nowrap;
+    }
+    .toggle-sub {
+      font-family: var(--mono); font-size: 0.72rem; color: var(--muted); white-space: nowrap;
+    }
+    .pill-switch {
+      display: inline-flex; background: #e2e8f0; padding: 3px; border-radius: 8px; gap: 3px;
+    }
+    .pill-btn {
+      border: none; background: transparent; color: var(--muted); font-size: 0.78rem; font-weight: 800;
+      padding: 5px 11px; border-radius: 6px; cursor: pointer; white-space: nowrap; transition: all 0.14s ease;
+    }
+    .pill-btn.active { background: var(--card); color: var(--text); box-shadow: 0 1px 2px rgba(15,23,42,0.1); }
+    .pill-btn.active.on  { color: var(--success); }
+    .pill-btn.active.off { color: var(--danger); }
+    .pill-btn.active.arch { color: var(--accent); }
+
+    .run-btn {
+      border: none; background: var(--accent); color: #fff; font-size: 0.86rem; font-weight: 800;
+      padding: 10px 18px; border-radius: 10px; cursor: pointer; white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25); transition: transform 0.1s ease, background 0.15s ease;
+    }
+    .run-btn:hover { background: #1d4ed8; }
+    .run-btn:active { transform: scale(0.98); }
+
+    /* Main Grid */
+    .main-grid {
+      display: grid; grid-template-columns: 1.55fr 1fr; gap: 16px; align-items: stretch;
+    }
+    @media (max-width: 1020px) { .main-grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 16px 20px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+      display: flex; flex-direction: column;
+    }
+    .card-title {
+      margin: 0 0 12px; font-size: 0.98rem; font-weight: 800;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .badge {
+      font-size: 0.72rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; white-space: nowrap;
+      font-family: var(--mono);
+    }
+    .badge.ok     { background: var(--success-soft); color: var(--success); }
+    .badge.danger { background: var(--danger-soft); color: var(--danger); }
+    .badge.warn   { background: var(--warn-soft); color: var(--warn); }
+    .badge.info   { background: var(--accent-soft); color: var(--accent); }
+
+    /* Side-by-Side Memory Maps */
+    .maps-wrap {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 14px; flex: 1;
+    }
+    @media (max-width: 680px) { .maps-wrap { grid-template-columns: 1fr; } }
+
+    .mem-col {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px 13px; display: flex; flex-direction: column;
+    }
+    .mem-col-head {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px dashed #cbd5e1;
+    }
+    .mem-col-title { font-size: 0.85rem; font-weight: 800; }
+    .addr-cap {
+      font-family: var(--mono); font-size: 0.72rem; font-weight: 700; color: var(--muted);
+      display: flex; justify-content: space-between; margin: 2px 0 6px;
+    }
+    .addr-cap.bottom { margin: 6px 0 0; }
+
+    .segments {
+      display: flex; flex-direction: column; gap: 8px; flex: 1; justify-content: space-between;
+    }
+    .seg {
+      border-radius: 10px; border: 1.5px solid var(--border); background: var(--card);
+      padding: 10px 12px; position: relative; transition: transform 0.25s ease, border-color 0.2s ease, background 0.2s ease;
+    }
+    .seg.stack { border-left: 5px solid #2563eb; }
+    .seg.libc  { border-left: 5px solid #7c3aed; }
+    .seg.heap  { border-left: 5px solid #d97706; }
+    .seg.text  { border-left: 5px solid #059669; }
+
+    .seg.targeted {
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.22);
+      border-color: var(--accent);
+    }
+    .seg.hit-flash {
+      background: var(--danger-soft);
+      border-color: var(--danger);
+      box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.22);
+    }
+    .seg.miss-flash {
+      background: var(--success-soft);
+      border-color: var(--success);
+      box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.2);
+    }
+
+    .seg-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px;
+    }
+    .seg-name { font-size: 0.84rem; font-weight: 800; white-space: nowrap; }
+    .seg-owner {
+      font-size: 0.69rem; font-weight: 800; padding: 2px 7px; border-radius: 999px; white-space: nowrap;
+    }
+    .seg-owner.aslr { background: var(--accent-soft); color: var(--accent); }
+    .seg-owner.pie  { background: var(--purple-soft); color: var(--purple); }
+    .seg-owner.fixed { background: var(--danger-soft); color: var(--danger); }
+    .seg-owner.moved { background: var(--success-soft); color: var(--success); }
+
+    .seg-addr {
+      font-family: var(--mono); font-size: 0.92rem; font-weight: 800;
+      font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text);
+      letter-spacing: 0.01em;
+    }
+    .seg-addr .rand-hi {
+      background: #dcfce7; color: #065f46; padding: 0 2px; border-radius: 3px;
+    }
+    .seg-addr .fixed-hi {
+      background: #fee2e2; color: #991b1b; padding: 0 2px; border-radius: 3px;
+    }
+    .seg-sub {
+      font-family: var(--mono); font-size: 0.74rem; color: var(--muted); margin-top: 2px;
+      display: flex; justify-content: space-between; gap: 8px; white-space: nowrap;
+    }
+
+    .gap-bar {
+      text-align: center; font-family: var(--mono); font-size: 0.68rem; color: #94a3b8;
+      letter-spacing: 0.04em; user-select: none; margin: -3px 0;
+    }
+
+    /* Right Panel: Exploit Simulator */
+    .target-list {
+      display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px;
+    }
+    .target-btn {
+      width: 100%; text-align: left; border: 1.5px solid var(--border); background: var(--bg);
+      border-radius: 10px; padding: 10px 12px; cursor: pointer; transition: all 0.14s ease;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .target-btn:hover { border-color: #94a3b8; }
+    .target-btn.active {
+      background: var(--accent-soft); border-color: var(--accent);
+      box-shadow: 0 1px 4px rgba(37, 99, 235, 0.12);
+    }
+    .t-title { font-size: 0.85rem; font-weight: 800; color: var(--text); }
+    .t-sub   { font-size: 0.75rem; color: var(--muted); margin-top: 1px; }
+    .t-tag   {
+      font-family: var(--mono); font-size: 0.72rem; font-weight: 800;
+      padding: 3px 8px; border-radius: 6px; white-space: nowrap;
+      background: var(--card); border: 1px solid var(--border); color: var(--text);
+    }
+
+    .compare-box {
+      background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 13px 15px;
+      font-family: var(--mono); font-size: 0.82rem; line-height: 1.7; margin-bottom: 14px;
+      font-variant-numeric: tabular-nums;
+    }
+    .compare-row {
+      display: flex; justify-content: space-between; gap: 10px; white-space: nowrap;
+    }
+    .c-lbl { color: #94a3b8; }
+    .c-val-ok   { color: #6ee7b7; font-weight: 800; }
+    .c-val-bad  { color: #f87171; font-weight: 800; }
+    .c-val-blue { color: #93c5fd; font-weight: 800; }
+    .compare-div {
+      border-top: 1px dashed #334155; margin: 7px 0;
+    }
+
+    .verdict {
+      border-radius: 10px; padding: 13px 15px; border: 1.5px solid var(--border);
+      font-size: 0.88rem; line-height: 1.5; margin-bottom: 14px;
+    }
+    .verdict.blocked { background: var(--success-soft); border-color: #6ee7b7; color: #065f46; }
+    .verdict.pwned   { background: var(--danger-soft);  border-color: #fca5a5; color: #991b1b; }
+    .verdict strong  { display: block; font-size: 0.94rem; margin-bottom: 3px; }
+
+    /* Bottom Entropy & Key Takeaway Strip */
+    .bottom-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px;
+    }
+    @media (max-width: 820px) { .bottom-grid { grid-template-columns: 1fr; } }
+    .info-box {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 13px 16px; font-size: 0.84rem;
+    }
+    .info-box h3 {
+      margin: 0 0 6px; font-size: 0.88rem; font-weight: 800;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .info-box p { margin: 0; color: var(--muted); }
+    .info-box strong { color: var(--text); }
+    .flags-row {
+      margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border);
+      font-family: var(--mono); font-size: 0.76rem; color: var(--muted);
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .flags-row code { color: var(--text); }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <div class="topbar">
+      <div>
+        <h1>ASLR &amp; PIE Defense Visualizer</h1>
+        <p class="subtitle">
+          Compare what <strong>Kernel ASLR</strong> randomizes (Stack, Heap, <code>libc</code>) vs. what <strong>Compiler PIE</strong> randomizes (<code>.text</code>), and test a hardcoded exploit across runs.
+        </p>
+      </div>
+    </div>
+
+    <!-- Controls -->
+    <section class="controls-card">
+      <div class="ctrl-group">
+        <div class="toggle-box">
+          <div>
+            <div class="toggle-label">OS Kernel ASLR</div>
+            <div class="toggle-sub" id="aslrSysctl">randomize_va_space = 2</div>
+          </div>
+          <div class="pill-switch" id="aslrSwitch">
+            <button type="button" class="pill-btn off" data-val="off">OFF</button>
+            <button type="button" class="pill-btn on active" data-val="on">ON</button>
+          </div>
+        </div>
+
+        <div class="toggle-box">
+          <div>
+            <div class="toggle-label">Compiler PIE</div>
+            <div class="toggle-sub" id="pieFlag">-no-pie</div>
+          </div>
+          <div class="pill-switch" id="pieSwitch">
+            <button type="button" class="pill-btn off active" data-val="off">-no-pie</button>
+            <button type="button" class="pill-btn on" data-val="on">-fPIE -pie</button>
+          </div>
+        </div>
+
+        <div class="toggle-box">
+          <div>
+            <div class="toggle-label">Architecture</div>
+            <div class="toggle-sub" id="archSub">64-bit (~28–32b entropy)</div>
+          </div>
+          <div class="pill-switch" id="archSwitch">
+            <button type="button" class="pill-btn arch" data-val="32">32-bit</button>
+            <button type="button" class="pill-btn arch active" data-val="64">64-bit</button>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" class="run-btn" id="relaunchBtn">&#8635; Re-launch Process (Run #<span id="runNum">2</span>)</button>
+    </section>
+
+    <!-- Main 2-column layout -->
+    <div class="main-grid">
+      <!-- Left: Monotonic Virtual Memory Maps (Run 1 vs Current Run) -->
+      <section class="card">
+        <div class="card-title">
+          <span>Virtual Address Space: Run #1 vs. Run #<span id="runTitleNum">2</span></span>
+          <span class="badge info" id="coverageBadge">3 / 4 Regions Randomized</span>
+        </div>
+
+        <div class="maps-wrap">
+          <!-- Run 1 (Baseline / Attacker Recon) -->
+          <div class="mem-col">
+            <div class="mem-col-head">
+              <span class="mem-col-title">Run #1 (Attacker's Hardcoded Map)</span>
+              <span class="badge info">Baseline</span>
+            </div>
+            <div class="addr-cap">
+              <span>High Memory</span>
+              <span id="highCap1">0x7FFFFFFFFFFF</span>
+            </div>
+            <div class="segments" id="run1Segments"></div>
+            <div class="addr-cap bottom">
+              <span>Low Memory</span>
+              <span id="lowCap1">0x000000000000</span>
+            </div>
+          </div>
+
+          <!-- Run N (Current Execution) -->
+          <div class="mem-col">
+            <div class="mem-col-head">
+              <span class="mem-col-title">Run #<span id="runColNum">2</span> (Victim Re-launch)</span>
+              <span class="badge ok" id="runStatusBadge">Randomized</span>
+            </div>
+            <div class="addr-cap">
+              <span>High Memory</span>
+              <span id="highCap2">0x7FFFFFFFFFFF</span>
+            </div>
+            <div class="segments" id="run2Segments"></div>
+            <div class="addr-cap bottom">
+              <span>Low Memory</span>
+              <span id="lowCap2">0x000000000000</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Live Exploit Target Test -->
+      <section class="card">
+        <div class="card-title">
+          <span>Attacker's Hardcoded Jump Test</span>
+          <span class="badge danger" id="exploitBadge">EXPLOIT SUCCEEDS</span>
+        </div>
+
+        <div class="target-list" id="targetList">
+          <button type="button" class="target-btn" data-target="stack">
+            <div>
+              <div class="t-title">1. Shellcode on Stack (<code>&amp;buf</code>)</div>
+              <div class="t-sub">Classic stack overflow jumping to injected bytes</div>
+            </div>
+            <span class="t-tag">Stack</span>
+          </button>
+
+          <button type="button" class="target-btn" data-target="libc">
+            <div>
+              <div class="t-title">2. ret2libc (<code>&amp;system</code>)</div>
+              <div class="t-sub">Bypasses NX by jumping to <code>libc</code></div>
+            </div>
+            <span class="t-tag">libc</span>
+          </button>
+
+          <button type="button" class="target-btn active" data-target="text">
+            <div>
+              <div class="t-title">3. Code Gadget / <code>win()</code> in <code>.text</code></div>
+              <div class="t-sub">ROP gadget or function inside the main binary</div>
+            </div>
+            <span class="t-tag">.text</span>
+          </button>
+        </div>
+
+        <div class="compare-box" id="compareBox"></div>
+        <div class="verdict" id="verdictBox"></div>
+
+        <div class="flags-row" id="flagsRow"></div>
+      </section>
+    </div>
+
+    <!-- Bottom Educational Takeaways -->
+    <div class="bottom-grid">
+      <div class="info-box">
+        <h3>
+          <span>Why Both ASLR + PIE Are Needed</span>
+          <span class="badge warn" id="comboTag">ASLR ON + -no-pie</span>
+        </h3>
+        <p id="comboExplain"></p>
+      </div>
+      <div class="info-box">
+        <h3>
+          <span>32-Bit vs. 64-Bit Entropy &amp; Info Leaks</span>
+          <span class="badge info" id="entropyTag">64-bit: ~28–32 bits</span>
+        </h3>
+        <p id="entropyExplain"></p>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const state = {
+        aslr: true,
+        pie: false,   // Start on ASLR ON + -no-pie so students immediately see why PIE matters!
+        arch: "64",
+        target: "text",
+        runCount: 2,
+        run1: null,
+        run2: null
+      };
+
+      const aslrSwitch = document.getElementById("aslrSwitch");
+      const pieSwitch = document.getElementById("pieSwitch");
+      const archSwitch = document.getElementById("archSwitch");
+      const targetList = document.getElementById("targetList");
+      const relaunchBtn = document.getElementById("relaunchBtn");
+
+      function randInt(max) {
+        return Math.floor(Math.random() * max);
+      }
+
+      function hex(n, width) {
+        return "0x" + n.toString(16).padStart(width, "0");
+      }
+
+      // Generate realistic, strictly monotonic virtual addresses (Stack > libc > Heap > .text)
+      function generateRun(isFirst, prevRun) {
+        const is64 = state.arch === "64";
+        const w = is64 ? 12 : 8;
+
+        // Helper to ensure a randomized address actually differs from Run 1 for clear classroom demos
+        function pickDifferent(genFn, prevVal) {
+          let val = genFn();
+          if (!isFirst && prevVal !== undefined) {
+            let guard = 0;
+            while (val === prevVal && guard++ < 15) val = genFn();
+          }
+          return val;
+        }
+
+        if (is64) {
+          const textBase = (state.aslr && state.pie)
+            ? pickDifferent(() => 0x555500000000 + randInt(0x0100000) * 0x100000, prevRun && prevRun.text.base)
+            : (state.pie ? 0x555555554000 : 0x000000400000);
+
+          const heapBase = state.aslr
+            ? pickDifferent(() => textBase + 0x000001000000 + randInt(0x002000) * 0x10000, prevRun && prevRun.heap.base)
+            : (state.pie ? 0x55555557a000 : 0x000000602000);
+
+          const libcBase = state.aslr
+            ? pickDifferent(() => 0x7f0000000000 + randInt(0x00ff000) * 0x100000, prevRun && prevRun.libc.base)
+            : 0x7ffff7c00000;
+
+          const stackBase = state.aslr
+            ? pickDifferent(() => 0x7ffd00000000 + randInt(0x002ff00) * 0x10000, prevRun && prevRun.stack.base)
+            : 0x7ffffffde000;
+
+          return {
+            width: w,
+            stack: { base: stackBase, sym: "&buf",    addr: stackBase + 0x0240 },
+            libc:  { base: libcBase,  sym: "&system", addr: libcBase  + 0x50d70 },
+            heap:  { base: heapBase,  sym: "malloc()",addr: heapBase  + 0x02a0 },
+            text:  { base: textBase,  sym: "&win",    addr: textBase  + 0x11a5 }
+          };
+        } else {
+          // 32-bit x86 (Linux)
+          const textBase = (state.aslr && state.pie)
+            ? pickDifferent(() => 0x56550000 + randInt(0x00ff) * 0x10000, prevRun && prevRun.text.base)
+            : (state.pie ? 0x56555000 : 0x08048000);
+
+          const heapBase = state.aslr
+            ? pickDifferent(() => textBase + 0x01000000 + randInt(0x00ff) * 0x1000, prevRun && prevRun.heap.base)
+            : (state.pie ? 0x5657a000 : 0x0804b000);
+
+          const libcBase = state.aslr
+            ? pickDifferent(() => 0xf7000000 + randInt(0x00e0) * 0x10000, prevRun && prevRun.libc.base)
+            : 0xf7c00000;
+
+          const stackBase = state.aslr
+            ? pickDifferent(() => 0xff800000 + randInt(0x007e) * 0x10000, prevRun && prevRun.stack.base)
+            : 0xffffd000;
+
+          return {
+            width: w,
+            stack: { base: stackBase, sym: "&buf",    addr: stackBase + 0x0140 },
+            libc:  { base: libcBase,  sym: "&system", addr: libcBase  + 0x48150 },
+            heap:  { base: heapBase,  sym: "malloc()",addr: heapBase  + 0x01a0 },
+            text:  { base: textBase,  sym: "&win",    addr: textBase  + 0x119d }
+          };
+        }
+      }
+
+      function highlightDiff(addr1Str, addr2Str, moved) {
+        if (!moved) {
+          return `<span class="fixed-hi">${addr2Str}</span>`;
+        }
+        // Highlight differing hex nibbles in green
+        let out = "0x";
+        for (let i = 2; i < addr2Str.length; i++) {
+          if (addr1Str[i] !== addr2Str[i]) {
+            out += `<span class="rand-hi">${addr2Str[i]}</span>`;
+          } else {
+            out += addr2Str[i];
+          }
+        }
+        return out;
+      }
+
+      function resetRuns() {
+        state.runCount = 2;
+        state.run1 = generateRun(true, null);
+        state.run2 = generateRun(false, state.run1);
+        render();
+      }
+
+      function relaunch() {
+        state.runCount += 1;
+        state.run2 = generateRun(false, state.run1);
+        render();
+      }
+
+      function render() {
+        // Sync toggles
+        aslrSwitch.querySelectorAll(".pill-btn").forEach((b) => {
+          b.classList.toggle("active", (b.dataset.val === "on") === state.aslr);
+        });
+        pieSwitch.querySelectorAll(".pill-btn").forEach((b) => {
+          b.classList.toggle("active", (b.dataset.val === "on") === state.pie);
+        });
+        archSwitch.querySelectorAll(".pill-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.val === state.arch);
+        });
+        targetList.querySelectorAll(".target-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.target === state.target);
+        });
+
+        document.getElementById("aslrSysctl").textContent = state.aslr ? "randomize_va_space = 2" : "randomize_va_space = 0";
+        document.getElementById("pieFlag").textContent = state.pie ? "-fPIE -pie" : "-no-pie";
+        document.getElementById("archSub").textContent = state.arch === "64" ? "64-bit (~28–32b entropy)" : "32-bit (~8–19b entropy)";
+
+        document.getElementById("runNum").textContent = state.runCount;
+        document.getElementById("runTitleNum").textContent = state.runCount;
+        document.getElementById("runColNum").textContent = state.runCount;
+
+        const highStr = state.arch === "64" ? "0x7FFFFFFFFFFF" : "0xFFFFFFFF";
+        const lowStr  = state.arch === "64" ? "0x000000000000" : "0x00000000";
+        document.getElementById("highCap1").textContent = highStr;
+        document.getElementById("highCap2").textContent = highStr;
+        document.getElementById("lowCap1").textContent  = lowStr;
+        document.getElementById("lowCap2").textContent  = lowStr;
+
+        const segDefs = [
+          { key: "stack", label: "Stack",           owner: "Kernel ASLR",  ownerCls: "aslr", moved: state.aslr },
+          { key: "libc",  label: "Shared Libs (libc)", owner: "Kernel ASLR", ownerCls: "aslr", moved: state.aslr },
+          { key: "heap",  label: "Heap",            owner: "Kernel ASLR",  ownerCls: "aslr", moved: state.aslr },
+          { key: "text",  label: "Main Binary (.text)", owner: "Compiler PIE", ownerCls: "pie", moved: state.aslr && state.pie }
+        ];
+
+        const movedCount = segDefs.filter((s) => s.moved).length;
+        const covBadge = document.getElementById("coverageBadge");
+        covBadge.textContent = `${movedCount} / 4 Regions Randomized`;
+        covBadge.className = movedCount === 4 ? "badge ok" : (movedCount === 0 ? "badge danger" : "badge warn");
+
+        const runStatusBadge = document.getElementById("runStatusBadge");
+        if (movedCount === 4) {
+          runStatusBadge.className = "badge ok";
+          runStatusBadge.textContent = "All 4 Moved";
+        } else if (movedCount === 0) {
+          runStatusBadge.className = "badge danger";
+          runStatusBadge.textContent = "All 4 Fixed!";
+        } else {
+          runStatusBadge.className = "badge warn";
+          runStatusBadge.textContent = ".text Still Fixed!";
+        }
+
+        const w = state.run1.width;
+        const r1El = document.getElementById("run1Segments");
+        const r2El = document.getElementById("run2Segments");
+
+        // Target check
+        const tKey = state.target;
+        const tAddr1 = state.run1[tKey].addr;
+        const tAddr2 = state.run2[tKey].addr;
+        const exploitHits = (tAddr1 === tAddr2);
+
+        r1El.innerHTML = segDefs.map((s, idx) => {
+          const item = state.run1[s.key];
+          const isT = s.key === tKey;
+          const gap = idx < segDefs.length - 1 ? `<div class="gap-bar">&middot; &middot; &middot; unmapped gap &middot; &middot; &middot;</div>` : "";
+          return `
+            <div class="seg ${s.key} ${isT ? "targeted" : ""}">
+              <div class="seg-top">
+                <span class="seg-name">${s.label}</span>
+                <span class="seg-owner ${s.ownerCls}">${s.owner}</span>
+              </div>
+              <div class="seg-addr">${hex(item.addr, w)}</div>
+              <div class="seg-sub">
+                <span>${item.sym}</span>
+                <span>base ${hex(item.base, w)}</span>
+              </div>
+            </div>
+            ${gap}
+          `;
+        }).join("");
+
+        r2El.innerHTML = segDefs.map((s, idx) => {
+          const item1 = state.run1[s.key];
+          const item2 = state.run2[s.key];
+          const isT = s.key === tKey;
+          const flashCls = isT ? (exploitHits ? "hit-flash" : "miss-flash") : "";
+          const statusPill = s.moved
+            ? `<span class="seg-owner moved">MOVED &#10003;</span>`
+            : `<span class="seg-owner fixed">FIXED &#9888;</span>`;
+          const addrHtml = highlightDiff(hex(item1.addr, w), hex(item2.addr, w), s.moved);
+          const gap = idx < segDefs.length - 1 ? `<div class="gap-bar">&middot; &middot; &middot; unmapped gap &middot; &middot; &middot;</div>` : "";
+          return `
+            <div class="seg ${s.key} ${flashCls}">
+              <div class="seg-top">
+                <span class="seg-name">${s.label}</span>
+                ${statusPill}
+              </div>
+              <div class="seg-addr">${addrHtml}</div>
+              <div class="seg-sub">
+                <span>${item2.sym}</span>
+                <span>${s.moved ? "shifted on launch" : "identical to Run #1"}</span>
+              </div>
+            </div>
+            ${gap}
+          `;
+        }).join("");
+
+        // Right panel: Exploit test
+        const exploitBadge = document.getElementById("exploitBadge");
+        const compareBox = document.getElementById("compareBox");
+        const verdictBox = document.getElementById("verdictBox");
+
+        const symName = state.run1[tKey].sym;
+        const a1 = hex(tAddr1, w);
+        const a2 = hex(tAddr2, w);
+
+        compareBox.innerHTML = `
+          <div class="compare-row">
+            <span class="c-lbl">Attacker jumps to (from Run #1):</span>
+            <span class="c-val-blue">${a1}</span>
+          </div>
+          <div class="compare-row">
+            <span class="c-lbl">Actual ${symName} in Run #${state.runCount}:</span>
+            <span class="${exploitHits ? "c-val-bad" : "c-val-ok"}">${a2}</span>
+          </div>
+          <div class="compare-div"></div>
+          <div class="compare-row">
+            <span class="c-lbl">Result:</span>
+            <span class="${exploitHits ? "c-val-bad" : "c-val-ok"}">${exploitHits ? "EXACT MATCH -> HIJACKED!" : "MISMATCH -> UNMAPPED (SIGSEGV)"}</span>
+          </div>
+        `;
+
+        if (exploitHits) {
+          exploitBadge.className = "badge danger";
+          exploitBadge.textContent = "EXPLOIT SUCCEEDS";
+          verdictBox.className = "verdict pwned";
+          if (tKey === "text" && state.aslr && !state.pie) {
+            verdictBox.innerHTML = `
+              <strong>ASLR Alone Didn't Stop This! (Missing PIE)</strong>
+              Kernel ASLR moved Stack, Heap, and <code>libc</code>—but because the binary was compiled with <code>-no-pie</code>, <code>${symName}</code> stayed fixed at <code>${a2}</code>. The attacker's hardcoded jump hits on the first try!
+            `;
+          } else {
+            verdictBox.innerHTML = `
+              <strong>Hardcoded Address Hit!</strong>
+              With ASLR disabled, <code>${symName}</code> loads at the exact same address (<code>${a2}</code>) on every launch. Even a PIE binary stays at a fixed default base when kernel ASLR is off.
+            `;
+          }
+        } else {
+          exploitBadge.className = "badge ok";
+          exploitBadge.textContent = "BLOCKED (SIGSEGV)";
+          verdictBox.className = "verdict blocked";
+          verdictBox.innerHTML = `
+            <strong>Exploit Defeated by Randomization!</strong>
+            The attacker jumped to <code>${a1}</code>, but <code>${symName}</code> moved to <code>${a2}</code> in Run #${state.runCount}. The CPU hits unmapped memory and aborts cleanly with <code>SIGSEGV</code>.
+          `;
+        }
+
+        // Command reference
+        const gccCmd = state.pie
+          ? `gcc ${state.arch === "32" ? "-m32 " : ""}-fPIE -pie vuln.c -o vuln`
+          : `gcc ${state.arch === "32" ? "-m32 " : ""}-no-pie vuln.c -o vuln`;
+        const sysCmd = `echo ${state.aslr ? 2 : 0} | sudo tee /proc/sys/kernel/randomize_va_space`;
+        document.getElementById("flagsRow").innerHTML = `
+          <div>Compile: <code>${gccCmd}</code></div>
+          <div>Kernel:  <code>${sysCmd}</code></div>
+        `;
+
+        // Bottom boxes
+        const comboTag = document.getElementById("comboTag");
+        const comboExplain = document.getElementById("comboExplain");
+        if (state.aslr && state.pie) {
+          comboTag.className = "badge ok";
+          comboTag.textContent = "ASLR ON + PIE ON";
+          comboExplain.innerHTML = `<strong>Full coverage:</strong> Kernel ASLR randomizes Stack, Heap, and <code>libc</code>, while <code>-fPIE -pie</code> lets the OS also randomize the main binary's <code>.text</code> and <code>.data</code> on every launch.`;
+        } else if (state.aslr && !state.pie) {
+          comboTag.className = "badge warn";
+          comboTag.textContent = "ASLR ON + -no-pie";
+          comboExplain.innerHTML = `<strong>Half-protected:</strong> Stack, Heap, and <code>libc</code> move every run, but <code>.text</code> stays pinned at <code>${state.arch === "64" ? "0x00400000" : "0x08048000"}</code>—giving attackers fixed functions and ROP gadgets!`;
+        } else if (!state.aslr && state.pie) {
+          comboTag.className = "badge danger";
+          comboTag.textContent = "ASLR OFF + PIE ON";
+          comboExplain.innerHTML = `<strong>No randomization:</strong> PIE makes the binary <em>relocatable</em>, but the OS kernel is what picks the random offset. With <code>randomize_va_space = 0</code>, all 4 regions stay deterministic.`;
+        } else {
+          comboTag.className = "badge danger";
+          comboTag.textContent = "ASLR OFF + -no-pie";
+          comboExplain.innerHTML = `<strong>Zero randomization:</strong> Every segment loads at the exact same address across runs (like a debugger lab). Any hardcoded stack, <code>libc</code>, or <code>.text</code> address works reliably.`;
+        }
+
+        const entropyTag = document.getElementById("entropyTag");
+        const entropyExplain = document.getElementById("entropyExplain");
+        if (state.arch === "64") {
+          entropyTag.textContent = "64-bit: ~28–32+ bits";
+          entropyExplain.innerHTML = `<strong>2<sup>28</sup> &approx; 268 million</strong> possible locations makes blind brute-forcing impractical. To defeat 64-bit ASLR + PIE, attackers first need an <strong>information leak</strong> (e.g., out-of-bounds read <code>CWE-125</code> or format string) to learn one live pointer.`;
+        } else {
+          entropyTag.textContent = "32-bit: ~8–19 bits";
+          entropyExplain.innerHTML = `<strong>Only 2<sup>8</sup>–2<sup>19</sup></strong> (256 to 524K) positions fit in 32-bit virtual memory—meaning a fast server that respawns after crashes can be <strong>brute-forced in seconds to minutes</strong>!`;
+        }
+      }
+
+      // Event listeners
+      aslrSwitch.addEventListener("click", (e) => {
+        const b = e.target.closest(".pill-btn");
+        if (!b) return;
+        state.aslr = b.dataset.val === "on";
+        resetRuns();
+      });
+
+      pieSwitch.addEventListener("click", (e) => {
+        const b = e.target.closest(".pill-btn");
+        if (!b) return;
+        state.pie = b.dataset.val === "on";
+        resetRuns();
+      });
+
+      archSwitch.addEventListener("click", (e) => {
+        const b = e.target.closest(".pill-btn");
+        if (!b) return;
+        state.arch = b.dataset.val;
+        resetRuns();
+      });
+
+      targetList.addEventListener("click", (e) => {
+        const b = e.target.closest(".target-btn");
+        if (!b) return;
+        state.target = b.dataset.target;
+        render();
+      });
+
+      relaunchBtn.addEventListener("click", relaunch);
+
+      // Initial render
+      resetRuns();
+    })();
+  </script>
+</body>
+</html>
