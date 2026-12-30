@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TOCTOU Symlink Race Simulator</title>
+  <style>
+    :root {
+      --bg: #f8fafc; --card: #ffffff; --border: #e2e8f0; --text: #0f172a; --muted: #64748b;
+      --accent: #2563eb; --accent-soft: #eff6ff;
+      --success: #059669; --success-soft: #ecfdf5;
+      --warn: #d97706; --warn-soft: #fffbeb;
+      --danger: #dc2626; --danger-soft: #fef2f2;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.5; -webkit-font-smoothing: antialiased;
+    }
+    .container { max-width: 1440px; margin: 0 auto; padding: 24px 28px 44px; }
+
+    .header { margin-bottom: 16px; }
+    h1 { margin: 0; font-size: 1.55rem; font-weight: 800; letter-spacing: -0.02em; }
+    .subtitle { margin: 4px 0 0; color: var(--muted); font-size: 0.92rem; }
+    code {
+      font-family: var(--mono); font-size: 0.88em; background: #f1f5f9;
+      padding: 1px 5px; border-radius: 4px;
+    }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 18px 22px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+
+    /* Tabs */
+    .tabs-bar {
+      display: flex; flex-wrap: wrap; gap: 6px;
+      background: #e2e8f0; padding: 4px; border-radius: 11px; margin-bottom: 14px;
+    }
+    .tab-btn {
+      flex: 1 1 auto; border: none; background: transparent; color: var(--muted);
+      padding: 9px 13px; border-radius: 8px; font-size: 0.83rem; font-weight: 750;
+      cursor: pointer; white-space: nowrap; transition: all 0.14s ease;
+    }
+    .tab-btn.active {
+      background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+    }
+    .tab-btn.active.vuln { color: var(--danger); }
+    .tab-btn.active.safe { color: var(--success); }
+
+    /* Tab Explanation Banner */
+    .tab-explain {
+      background: var(--bg); border: 1.5px solid var(--border); border-radius: 11px;
+      padding: 11px 15px; margin-bottom: 16px; font-size: 0.88rem;
+      display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .tab-explain strong { color: var(--text); }
+    .tab-tag {
+      font-family: var(--mono); font-size: 0.74rem; font-weight: 800;
+      padding: 3px 9px; border-radius: 999px; white-space: nowrap;
+    }
+    .tab-tag.vuln { background: var(--danger-soft); color: var(--danger); }
+    .tab-tag.safe { background: var(--success-soft); color: var(--success); }
+    .tab-tag.warn { background: var(--warn-soft); color: var(--warn); }
+
+    /* Main 2-Column Workspace */
+    .workspace {
+      display: grid; grid-template-columns: 1.05fr 1fr; gap: 20px; align-items: stretch;
+    }
+    @media (max-width: 960px) { .workspace { grid-template-columns: 1fr; } }
+
+    .controls-row {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; margin-bottom: 14px;
+    }
+    .btn-group { display: flex; flex-wrap: wrap; gap: 8px; }
+    .btn {
+      border: 1.5px solid var(--accent); background: var(--accent); color: #ffffff;
+      padding: 8px 14px; border-radius: 9px; font-size: 0.83rem; font-weight: 750;
+      cursor: pointer; white-space: nowrap; transition: all 0.14s ease;
+    }
+    .btn:hover:not(:disabled) { filter: brightness(0.94); }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .btn.danger { background: var(--danger); border-color: var(--danger); }
+    .btn.secondary { background: var(--bg); color: var(--text); border-color: var(--border); }
+    .btn.secondary:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+
+    .stat-pill {
+      font-family: var(--mono); font-size: 0.78rem; font-weight: 800;
+      padding: 4px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent);
+      white-space: nowrap;
+    }
+
+    /* Timeline */
+    .timeline-box {
+      border: 1.5px solid var(--border); border-radius: 12px; padding: 15px 16px;
+      background: var(--bg); margin-bottom: 14px;
+    }
+    .track-label {
+      font-size: 0.82rem; font-weight: 750; margin-bottom: 8px;
+      display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .track {
+      position: relative; height: 38px; background: #e2e8f0; border-radius: 9px;
+      overflow: hidden; margin-bottom: 14px;
+    }
+    .zone {
+      position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center;
+      font-size: 0.74rem; font-weight: 800; padding: 0 6px; text-align: center;
+    }
+    .zone.toc { left: 0; width: 32%; background: #bfdbfe; color: #1e3a8a; }
+    .zone.gap {
+      left: 32%; width: 36%; background: #fef3c7; color: #92400e;
+      border-left: 2px dashed #d97706; border-right: 2px dashed #d97706;
+    }
+    .zone.tou { left: 68%; width: 32%; background: #fecaca; color: #991b1b; }
+    .cursor {
+      position: absolute; top: 0; bottom: 0; width: 4px; background: #0f172a;
+      transition: left 0.04s linear; z-index: 4;
+    }
+
+    .fs-card {
+      border: 1.5px solid var(--border); border-radius: 10px; padding: 11px 14px;
+      background: var(--card); margin-bottom: 12px; transition: all 0.2s ease;
+    }
+    .fs-card.swapped { border-color: var(--danger); background: var(--danger-soft); }
+    .fs-title {
+      font-size: 0.73rem; text-transform: uppercase; letter-spacing: 0.05em;
+      font-weight: 800; color: var(--muted); margin-bottom: 3px;
+    }
+    .path-disp { font-family: var(--mono); font-size: 0.86rem; font-weight: 800; }
+    .fs-card.swapped .path-disp { color: var(--danger); }
+
+    .console {
+      background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 11px 14px;
+      font-family: var(--mono); font-size: 0.79rem; line-height: 1.6; min-height: 82px;
+      white-space: pre-wrap;
+    }
+
+    .outcome-box {
+      padding: 12px 15px; border-radius: 10px; border: 1.5px solid var(--border);
+      font-size: 0.89rem; font-weight: 600;
+    }
+    .outcome-box.danger  { background: var(--danger-soft);  border-color: #fca5a5; color: #991b1b; }
+    .outcome-box.success { background: var(--success-soft); border-color: #6ee7b7; color: #065f46; }
+    .outcome-box.info    { background: var(--accent-soft);  border-color: #bfdbfe; color: #1e3a8a; }
+
+    /* Right Column: Live Step-by-Step C Code */
+    .code-panel {
+      background: #0f172a; color: #e2e8f0; border-radius: 12px; padding: 15px 16px;
+      display: flex; flex-direction: column;
+    }
+    .code-hdr {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid #334155;
+      font-size: 0.82rem; font-weight: 800; color: #f8fafc;
+    }
+    .code-phase {
+      font-family: var(--mono); font-size: 0.73rem; font-weight: 800;
+      padding: 2px 9px; border-radius: 999px; background: #1e293b; color: #93c5fd;
+    }
+    .code-lines {
+      font-family: var(--mono); font-size: 0.81rem; line-height: 1.75; flex: 1;
+    }
+    .c-line {
+      display: flex; gap: 10px; padding: 3px 8px; border-radius: 6px;
+      border-left: 3px solid transparent; transition: all 0.15s ease;
+    }
+    .c-num { color: #64748b; user-select: none; width: 18px; text-align: right; flex-shrink: 0; }
+    .c-txt { white-space: pre; overflow-x: auto; }
+    .c-line.hl-toc {
+      background: rgba(59, 130, 246, 0.25); border-left-color: #60a5fa; color: #fff; font-weight: 700;
+    }
+    .c-line.hl-gap {
+      background: rgba(245, 158, 11, 0.24); border-left-color: #fbbf24; color: #fef3c7; font-weight: 700;
+    }
+    .c-line.hl-tou-ok {
+      background: rgba(16, 185, 129, 0.25); border-left-color: #34d399; color: #d1fae5; font-weight: 700;
+    }
+    .c-line.hl-tou-bad {
+      background: rgba(239, 68, 68, 0.30); border-left-color: #f87171; color: #fee2e2; font-weight: 700;
+    }
+    .c-cmt { color: #94a3b8; }
+
+    .code-foot {
+      margin-top: 12px; padding-top: 10px; border-top: 1px dashed #334155;
+      font-size: 0.79rem; color: #cbd5e1; line-height: 1.5;
+    }
+    .code-foot strong { color: #f8fafc; }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <div class="header">
+      <div>
+        <h1>TOCTOU Symlink Race Simulator</h1>
+        <p class="subtitle">
+          Try swapping <code>mystuff.txt &rarr; /etc/shadow</code> inside the race window, watch each C line execute in sync, and compare <code>access() + open()</code> against dropping privileges with <code>seteuid(getuid())</code>.
+        </p>
+      </div>
+    </div>
+
+    <section class="card">
+      <!-- 2 Mode Tabs -->
+      <div class="tabs-bar" role="tablist" aria-label="Defense">
+        <button class="tab-btn vuln active" id="defNone" type="button">1. Vulnerable: access() + open()</button>
+        <button class="tab-btn safe" id="defSeteuid" type="button">2. Fix: Drop Privs with seteuid(ruid)</button>
+      </div>
+
+      <!-- Explanation of Selected Tab -->
+      <div class="tab-explain" id="tabExplain"></div>
+
+      <div class="workspace">
+        <!-- Left: Controls + Timeline + Filesystem + Console -->
+        <div>
+          <div class="controls-row">
+            <div class="btn-group">
+              <button class="btn" id="runVictimBtn" type="button">&#9654; Run Victim (Slow-Mo 1.6s)</button>
+              <button class="btn danger" id="manualSwapBtn" type="button" disabled>Manual Swap Symlink NOW!</button>
+              <button class="btn secondary" id="autoRaceBtn" type="button">Auto Racer</button>
+            </div>
+            <span class="stat-pill" id="statAttempts">Runs: 0 | Wins: 0</span>
+          </div>
+
+          <div class="timeline-box">
+            <div class="track-label">
+              <span>Victim Process (<code>setuid</code> root: <code>RUID=attacker</code>, <code>EUID=root</code>)</span>
+              <span id="phaseLabel">Idle</span>
+            </div>
+            <div class="track">
+              <div class="zone toc" id="zoneToc">1. TOC: access()</div>
+              <div class="zone gap" id="zoneGap">2. RACE WINDOW</div>
+              <div class="zone tou" id="zoneTou">3. TOU: open()</div>
+              <div class="cursor" id="cursor" style="left:0%;"></div>
+            </div>
+
+            <div class="fs-card" id="fsCard">
+              <div class="fs-title">Filesystem State (<code>~attacker/dir/mystuff.txt</code>)</div>
+              <div class="path-disp" id="fsState">~attacker/dir/mystuff.txt &rarr; innocent regular file</div>
+            </div>
+
+            <div class="console" id="consoleBox">$ Ready. Press "Run Victim" and click "Manual Swap Symlink NOW!" inside the yellow RACE WINDOW (or press "Auto Racer").</div>
+          </div>
+
+          <div class="outcome-box info" id="toctouOutcome">
+            Select any defense tab above and run the simulation to see how the C code executes step-by-step.
+          </div>
+        </div>
+
+        <!-- Right: Synchronized C Code Snippet -->
+        <aside class="code-panel">
+          <div class="code-hdr">
+            <span id="codeTitle">C Code: Vulnerable access() + open()</span>
+            <span class="code-phase" id="codePhase">Idle</span>
+          </div>
+          <div class="code-lines" id="codeLines"></div>
+          <div class="code-foot" id="codeFoot"></div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const $ = (id) => document.getElementById(id);
+
+      const MODES = {
+        none: {
+          tag: "VULNERABLE",
+          tagCls: "vuln",
+          title: "C Code: Vulnerable access() + open()",
+          zones: ["1. TOC: access(RUID)", "2. RACE WINDOW", "3. TOU: open(EUID=root)"],
+          explain: "<strong>What this does:</strong> Calls <code>access()</code> (checks <code>RUID=attacker</code>) first, then calls <code>open()</code> (uses <code>EUID=root</code>). Because those are two separate syscalls, an attacker can swap the file for a symlink to <code>/etc/shadow</code> in between.",
+          foot: "<strong>Why it fails:</strong> Time-of-Check (line 2) and Time-of-Use (line 5) are separated by a race window, and <code>open()</code> runs with root privileges.",
+          lines: [
+            { text: 'const char *path = "/home/attacker/dir/mystuff.txt";', phase: "idle" },
+            { text: 'if (access(path, R_OK) != 0)   // TOC: checks RUID=1000', phase: "toc" },
+            { text: '    return -1;                 // OK! regular file', phase: "toc" },
+            { text: '// <--- RACE WINDOW: attacker runs ln -sf /etc/shadow --->', phase: "gap" },
+            { text: 'int fd = open(path, O_RDONLY); // TOU: runs as EUID=0!', phase: "tou" },
+            { text: 'read_and_print(fd);            // leaks /etc/shadow!', phase: "tou" }
+          ]
+        },
+        seteuid: {
+          tag: "SAFE (PRIV DROP)",
+          tagCls: "safe",
+          title: "C Code: Drop Privileges Before open()",
+          zones: ["1. seteuid(getuid())", "2. RACE WINDOW", "3. open(EUID=attacker)"],
+          explain: "<strong>What this does:</strong> Eliminates <code>access()</code> completely and drops effective privileges to the real user (<code>seteuid(getuid())</code>) <em>before</em> calling <code>open()</code>. The kernel itself now enforces permissions atomically.",
+          foot: "<strong>Why it works:</strong> Even if the attacker swaps the symlink during the window, <code>open()</code> runs as <code>EUID=attacker</code> — the kernel denies <code>/etc/shadow</code> with <code>EACCES</code>.",
+          lines: [
+            { text: 'const char *path = "/home/attacker/dir/mystuff.txt";', phase: "idle" },
+            { text: 'uid_t saved = geteuid();', phase: "toc" },
+            { text: 'seteuid(getuid());             // Drop EUID: root -> attacker', phase: "toc" },
+            { text: '// <--- Attacker swaps symlink to /etc/shadow here --->', phase: "gap" },
+            { text: 'int fd = open(path, O_RDONLY); // Kernel checks EUID=attacker!', phase: "tou" },
+            { text: 'seteuid(saved);                // EACCES! /etc/shadow denied', phase: "tou" }
+          ]
+        }
+      };
+
+      let defense = "none";
+      let running = false;
+      let swapped = false;
+      let currentPhase = "idle"; // "idle" | "toc" | "gap" | "tou"
+      let touResult = null;      // null | "ok" | "bad"
+      let runs = 0, wins = 0;
+      let timer = null;
+
+      function renderCode() {
+        const cfg = MODES[defense];
+        $("codeTitle").textContent = cfg.title;
+        $("codeFoot").innerHTML = cfg.foot;
+
+        const phaseText = currentPhase === "toc" ? "Step 1: Check / Setup"
+          : currentPhase === "gap" ? (swapped ? "Step 2: SYMLINK SWAPPED!" : "Step 2: Race Window Open")
+          : currentPhase === "tou" ? (touResult === "bad" ? "Step 3: EXPLOITED!" : touResult === "ok" ? "Step 3: Safe / Blocked" : "Step 3: Time of Use")
+          : "Idle";
+        $("codePhase").textContent = phaseText;
+
+        $("codeLines").innerHTML = cfg.lines.map((ln, idx) => {
+          let cls = "c-line";
+          if (currentPhase !== "idle" && ln.phase === currentPhase) {
+            if (currentPhase === "toc") cls += " hl-toc";
+            else if (currentPhase === "gap") cls += " hl-gap";
+            else if (currentPhase === "tou") cls += (touResult === "bad" ? " hl-tou-bad" : " hl-tou-ok");
+          }
+          const escaped = ln.text
+            .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+            .replace(/(\/\/.*)$/, '<span class="c-cmt">$1</span>');
+          return `<div class="${cls}"><span class="c-num">${idx + 1}</span><span class="c-txt">${escaped}</span></div>`;
+        }).join("");
+      }
+
+      function renderStatic() {
+        const cfg = MODES[defense];
+        $("tabExplain").innerHTML = `<span>${cfg.explain}</span><span class="tab-tag ${cfg.tagCls}">${cfg.tag}</span>`;
+        $("zoneToc").textContent = cfg.zones[0];
+        $("zoneGap").textContent = cfg.zones[1];
+        $("zoneTou").textContent = cfg.zones[2];
+
+        const fsCard = $("fsCard");
+        fsCard.className = "fs-card" + (swapped ? " swapped" : "");
+        $("fsState").textContent = swapped
+          ? "~attacker/dir/mystuff.txt -> SYMLINK(/etc/shadow)  [SWAPPED!]"
+          : "~attacker/dir/mystuff.txt -> innocent regular file";
+
+        renderCode();
+      }
+
+      function evaluateOutcome(autoMode) {
+        runs++;
+        const con = $("consoleBox");
+        const out = $("toctouOutcome");
+
+        if (!swapped) {
+          touResult = "ok";
+          con.textContent = "$ ./victim mystuff.txt\n[Step 1] Passed.\n[Step 3] Opened innocent regular file: 'Hello world (harmless user data)'";
+          out.className = "outcome-box info";
+          out.textContent = "Missed the race window (no symlink swap occurred). Click 'Run Victim' and swap inside the yellow zone, or click 'Auto Racer'.";
+        } else if (defense === "seteuid") {
+          touResult = "ok";
+          con.textContent = "$ ./hardened_seteuid mystuff.txt\n[Step 1] seteuid(1000) dropped EUID from root -> attacker.\n[Step 2] Attacker swapped mystuff.txt -> /etc/shadow.\n[Step 3] open() -> EACCES (Permission denied)!";
+          out.className = "outcome-box success";
+          out.innerHTML = "<strong>DEFENSE HELD:</strong> Even though the symlink was swapped, dropping <code>EUID</code> to the real user before <code>open()</code> caused the kernel to deny <code>/etc/shadow</code>.";
+        } else {
+          wins++;
+          touResult = "bad";
+          con.textContent = "$ ./vuln_setuid mystuff.txt\n[Step 1] access() checked RUID=1000 -> PASSED!\n[Step 2] RACE! Attacker swapped mystuff.txt -> /etc/shadow!\n[Step 3] open() ran as EUID=0 (root) -> root:$6$saltedhash$9XkP...:19980:0:99999:7:::";
+          out.className = "outcome-box danger";
+          out.innerHTML = `<strong>EXPLOIT SUCCEEDED (${autoMode ? "Auto Racer" : "Manual Swap"}):</strong> Dumped <code>/etc/shadow</code>! <code>access()</code> checked the regular file as attacker, then <code>open()</code> opened the swapped symlink as root.`;
+        }
+
+        $("statAttempts").textContent = `Runs: ${runs} | Wins: ${wins}`;
+        renderCode();
+      }
+
+      function startRun(autoMode) {
+        if (running) return;
+        running = true;
+        swapped = false;
+        touResult = null;
+        currentPhase = "toc";
+        renderStatic();
+
+        $("runVictimBtn").disabled = true;
+        $("autoRaceBtn").disabled = true;
+        $("manualSwapBtn").disabled = autoMode;
+
+        let pct = 0;
+        const stepMs = autoMode ? 24 : 40;
+        const stepPct = autoMode ? 4 : 2.5;
+        const autoTriggerAt = 46;
+
+        timer = setInterval(() => {
+          pct += stepPct;
+          if (pct > 100) pct = 100;
+          $("cursor").style.left = pct + "%";
+
+          if (pct < 32) {
+            currentPhase = "toc";
+            $("phaseLabel").textContent = "Step 1: Check / Setup";
+          } else if (pct < 68) {
+            currentPhase = "gap";
+            $("phaseLabel").textContent = swapped ? "Step 2: SYMLINK SWAPPED!" : "Step 2: RACE WINDOW OPEN!";
+            if (autoMode && !swapped && pct >= autoTriggerAt) {
+              swapped = true;
+              renderStatic();
+            }
+          } else {
+            currentPhase = "tou";
+            $("phaseLabel").textContent = "Step 3: Time of Use (open)";
+            $("manualSwapBtn").disabled = true;
+          }
+
+          renderCode();
+
+          if (pct >= 100) {
+            clearInterval(timer);
+            running = false;
+            $("runVictimBtn").disabled = false;
+            $("autoRaceBtn").disabled = false;
+            evaluateOutcome(autoMode);
+          }
+        }, stepMs);
+      }
+
+      $("manualSwapBtn").addEventListener("click", () => {
+        if (!running) return;
+        const pct = parseFloat($("cursor").style.left);
+        if (pct >= 32 && pct < 68) {
+          swapped = true;
+          renderStatic();
+          $("manualSwapBtn").disabled = true;
+        } else {
+          $("phaseLabel").textContent = "Wait for the yellow RACE WINDOW!";
+        }
+      });
+
+      $("runVictimBtn").addEventListener("click", () => startRun(false));
+      $("autoRaceBtn").addEventListener("click", () => startRun(true));
+
+      function setDefense(d) {
+        if (running) return;
+        defense = d;
+        $("defNone").classList.toggle("active", d === "none");
+        $("defSeteuid").classList.toggle("active", d === "seteuid");
+        swapped = false;
+        currentPhase = "idle";
+        touResult = null;
+        $("cursor").style.left = "0%";
+        $("phaseLabel").textContent = "Idle";
+        renderStatic();
+      }
+
+      $("defNone").addEventListener("click", () => setDefense("none"));
+      $("defSeteuid").addEventListener("click", () => setDefense("seteuid"));
+
+      renderStatic();
+    })();
+  </script>
+</body>
+</html>

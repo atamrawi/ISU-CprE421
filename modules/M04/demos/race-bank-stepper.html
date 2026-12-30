@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ATM Withdrawal Race Condition &amp; Mutex Stepper</title>
+  <style>
+    :root {
+      --bg: #f8fafc; --card: #ffffff; --border: #e2e8f0; --text: #0f172a; --muted: #64748b;
+      --accent: #2563eb; --accent-soft: #eff6ff;
+      --success: #059669; --success-soft: #ecfdf5;
+      --warn: #d97706; --warn-soft: #fffbeb;
+      --danger: #dc2626; --danger-soft: #fef2f2;
+      --purple: #7c3aed; --purple-soft: #f5f3ff;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.5; -webkit-font-smoothing: antialiased;
+    }
+    .container { max-width: 1220px; margin: 0 auto; padding: 24px 26px 44px; }
+
+    .header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 14px; margin-bottom: 16px;
+    }
+    h1 { margin: 0; font-size: 1.55rem; font-weight: 800; letter-spacing: -0.02em; }
+    .subtitle { margin: 4px 0 0; color: var(--muted); font-size: 0.92rem; }
+    code {
+      font-family: var(--mono); font-size: 0.88em; background: #f1f5f9;
+      padding: 1px 5px; border-radius: 4px;
+    }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 18px 22px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04); margin-bottom: 16px;
+    }
+
+    /* Controls Bar */
+    .controls-row {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; margin-bottom: 16px;
+    }
+    .preset-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    .btn {
+      border: 1.5px solid var(--accent); background: var(--accent); color: #ffffff;
+      padding: 8px 15px; border-radius: 9px; font-size: 0.84rem; font-weight: 750;
+      cursor: pointer; white-space: nowrap; transition: all 0.14s ease;
+    }
+    .btn:hover:not(:disabled) { filter: brightness(0.94); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn.danger-outline {
+      background: var(--danger-soft); color: var(--danger); border-color: #fca5a5;
+    }
+    .btn.danger-outline:hover:not(:disabled) { background: #fee2e2; }
+    .btn.ok-outline {
+      background: var(--success-soft); color: var(--success); border-color: #6ee7b7;
+    }
+    .btn.ok-outline:hover:not(:disabled) { background: #d1fae5; }
+    .btn.secondary {
+      background: var(--bg); color: var(--text); border-color: var(--border);
+    }
+    .btn.secondary:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+
+    .mutex-switch {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: var(--bg); border: 1.5px solid var(--border); border-radius: 10px;
+      padding: 5px 10px;
+    }
+    .mutex-switch-lbl { font-size: 0.82rem; font-weight: 750; color: var(--text); white-space: nowrap; }
+    .pill-switch {
+      display: inline-flex; background: #e2e8f0; padding: 3px; border-radius: 8px; gap: 3px;
+    }
+    .pill-btn {
+      border: none; background: transparent; color: var(--muted); font-size: 0.78rem; font-weight: 800;
+      padding: 5px 12px; border-radius: 6px; cursor: pointer; white-space: nowrap; transition: all 0.14s ease;
+    }
+    .pill-btn.active { background: var(--card); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1); }
+    .pill-btn.active.off { color: var(--danger); }
+    .pill-btn.active.on  { color: var(--success); }
+
+    /* Shared State + Lock Banner */
+    .bank-banner {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px;
+    }
+    @media (max-width: 860px) { .bank-banner { grid-template-columns: repeat(2, 1fr); } }
+    .stat-box {
+      background: var(--bg); border: 1.5px solid var(--border); border-radius: 11px; padding: 12px 15px;
+      transition: all 0.2s ease;
+    }
+    .stat-box.lock-free { background: var(--success-soft); border-color: #6ee7b7; }
+    .stat-box.lock-held { background: var(--purple-soft); border-color: #c4b5fd; }
+    .stat-box.lock-off  { background: var(--danger-soft); border-color: #fca5a5; }
+    .stat-label {
+      font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--muted); font-weight: 800; white-space: nowrap;
+    }
+    .stat-val {
+      font-family: var(--mono); font-size: 1.32rem; font-weight: 800; margin-top: 3px;
+      font-variant-numeric: tabular-nums; white-space: nowrap;
+    }
+    .stat-val.bad  { color: var(--danger); }
+    .stat-val.ok   { color: var(--success); }
+    .stat-val.held { color: var(--purple); }
+    .stat-sub { font-size: 0.74rem; color: var(--muted); margin-top: 2px; font-weight: 600; }
+
+    /* Two ATM Lanes */
+    .lanes { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+    @media (max-width: 820px) { .lanes { grid-template-columns: 1fr; } }
+
+    .lane {
+      border: 2px solid var(--border); border-radius: 12px; padding: 15px 16px; background: var(--bg);
+      transition: all 0.2s ease;
+    }
+    .lane.holding { border-color: var(--purple); background: #faf5ff; }
+    .lane.blocked { border-color: var(--warn); background: var(--warn-soft); }
+    .lane.done    { border-color: #6ee7b7; background: #f0fdf4; }
+
+    .lane-hdr {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      margin-bottom: 8px; font-weight: 800; font-size: 0.96rem;
+    }
+    .badge {
+      font-size: 0.74rem; font-weight: 800; padding: 3px 10px; border-radius: 999px; white-space: nowrap;
+    }
+    .badge.ready   { background: var(--accent-soft); color: var(--accent); }
+    .badge.holding { background: var(--purple-soft); color: var(--purple); }
+    .badge.blocked { background: #fef3c7; color: #b45309; }
+    .badge.done    { background: var(--success-soft); color: var(--success); }
+
+    .reg-line {
+      font-family: var(--mono); font-size: 0.81rem; color: var(--muted);
+      margin-bottom: 10px; white-space: nowrap; font-variant-numeric: tabular-nums;
+    }
+
+    .step-list { display: grid; gap: 6px; margin-bottom: 12px; }
+    .step-item {
+      padding: 8px 11px; border-radius: 8px; border: 1.5px solid var(--border); background: #fff;
+      font-family: var(--mono); font-size: 0.81rem;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      transition: all 0.16s ease;
+    }
+    .step-item.lock-step { border-style: dashed; }
+    .step-item.active {
+      border-color: var(--accent); background: var(--accent-soft); font-weight: 800;
+    }
+    .step-item.blocked-step {
+      border-color: var(--warn); background: #fef3c7; color: #92400e; font-weight: 800;
+    }
+    .step-item.completed {
+      border-color: #a7f3d0; background: var(--success-soft); color: #065f46;
+    }
+    .step-item.lock-completed {
+      border-color: #c4b5fd; background: var(--purple-soft); color: #5b21b6; font-weight: 700;
+    }
+    .step-right { font-weight: 800; white-space: nowrap; }
+
+    .lane-foot {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .lane-hint { font-size: 0.76rem; color: var(--muted); font-weight: 600; }
+
+    /* Trace Log & Outcome */
+    .log-title {
+      font-size: 0.76rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--muted); margin-bottom: 6px;
+    }
+    .log-box {
+      background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 12px 15px;
+      font-family: var(--mono); font-size: 0.8rem; max-height: 185px; overflow-y: auto; line-height: 1.6;
+    }
+    .log-lock    { color: #c4b5fd; font-weight: 700; }
+    .log-blocked { color: #fbbf24; font-weight: 700; }
+    .log-danger  { color: #f87171; font-weight: 700; }
+    .log-ok      { color: #6ee7b7; font-weight: 700; }
+
+    .outcome-box {
+      padding: 13px 16px; border-radius: 10px; border: 1.5px solid var(--border);
+      font-size: 0.91rem; margin-top: 12px;
+    }
+    .outcome-box.success { background: var(--success-soft); border-color: #6ee7b7; color: #065f46; }
+    .outcome-box.danger  { background: var(--danger-soft);  border-color: #fca5a5; color: #991b1b; }
+    .outcome-box.info    { background: var(--accent-soft);  border-color: #bfdbfe; color: #1e3a8a; }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <div class="header">
+      <div>
+        <h1>ATM Withdrawal Race Condition &amp; Mutex Stepper</h1>
+        <p class="subtitle">
+          Step ATM A and ATM B manually—or play the <strong>same interleaved schedule</strong> without a lock vs. with a Mutex lock to see synchronization block ATM B until ATM A unlocks.
+        </p>
+      </div>
+    </div>
+
+    <section class="card">
+      <div class="controls-row">
+        <div class="preset-group">
+          <button class="btn danger-outline" id="presetRaceBtn" type="button">&#9654; Demo 1: Interleaved (No Lock &rarr; $9,000 Bug)</button>
+          <button class="btn ok-outline" id="presetSafeBtn" type="button">&#9654; Demo 2: Same Interleaving + Mutex Lock (&rarr; $8,000 Safe)</button>
+          <button class="btn secondary" id="resetBankBtn" type="button">Reset</button>
+        </div>
+
+        <div class="mutex-switch">
+          <span class="mutex-switch-lbl">Mutex Lock:</span>
+          <div class="pill-switch" id="mutexSwitch">
+            <button type="button" class="pill-btn off active" data-val="off">OFF</button>
+            <button type="button" class="pill-btn on" data-val="on">ON</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Shared Account + Live Mutex Status -->
+      <div class="bank-banner">
+        <div class="stat-box">
+          <div class="stat-label">Shared Account Balance</div>
+          <div class="stat-val" id="balanceVal">$10,000</div>
+          <div class="stat-sub">Shared variable in memory</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Cash Dispensed</div>
+          <div class="stat-val" id="dispensedVal">$0</div>
+          <div class="stat-sub">Paid out by ATM A + ATM B</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Expected Balance</div>
+          <div class="stat-val" id="expectedVal">$10,000</div>
+          <div class="stat-sub">$10,000 &minus; cash dispensed</div>
+        </div>
+        <div class="stat-box lock-off" id="lockBox">
+          <div class="stat-label">Mutex (<code>balanceLock</code>)</div>
+          <div class="stat-val bad" id="lockVal">DISABLED</div>
+          <div class="stat-sub" id="lockSub">No synchronization guard</div>
+        </div>
+      </div>
+
+      <!-- Two Concurrent ATM Lanes -->
+      <div class="lanes">
+        <div class="lane" id="laneA">
+          <div class="lane-hdr">
+            <span>ATM A &mdash; <code>withdraw($1,000)</code></span>
+            <span class="badge ready" id="statusA">Ready</span>
+          </div>
+          <div class="reg-line" id="regA">Local snapshot: &mdash;</div>
+          <div class="step-list" id="stepsA"></div>
+          <div class="lane-foot">
+            <button class="btn" id="stepABtn" type="button">Step ATM A</button>
+            <span class="lane-hint" id="hintA"></span>
+          </div>
+        </div>
+
+        <div class="lane" id="laneB">
+          <div class="lane-hdr">
+            <span>ATM B &mdash; <code>withdraw($1,000)</code></span>
+            <span class="badge ready" id="statusB">Ready</span>
+          </div>
+          <div class="reg-line" id="regB">Local snapshot: &mdash;</div>
+          <div class="step-list" id="stepsB"></div>
+          <div class="lane-foot">
+            <button class="btn" id="stepBBtn" type="button">Step ATM B</button>
+            <span class="lane-hint" id="hintB"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="log-title">Execution &amp; Synchronization Trace</div>
+      <div class="log-box" id="bankLog"></div>
+      <div class="outcome-box info" id="bankOutcome"></div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const STEPS_NO_LOCK = [
+        { id: "read",    label: "1. READ shared balance" },
+        { id: "check",   label: "2. CHECK bal >= $1,000" },
+        { id: "compute", label: "3. COMPUTE bal - $1,000" },
+        { id: "write",   label: "4. WRITE balance & PAY $1,000" }
+      ];
+
+      const STEPS_WITH_LOCK = [
+        { id: "lock",    label: "1. LOCK(balanceLock)", isLock: true },
+        { id: "read",    label: "2. READ shared balance" },
+        { id: "check",   label: "3. CHECK bal >= $1,000" },
+        { id: "compute", label: "4. COMPUTE bal - $1,000" },
+        { id: "write",   label: "5. WRITE balance & PAY $1,000" },
+        { id: "unlock",  label: "6. UNLOCK(balanceLock)", isLock: true }
+      ];
+
+      let mutexEnabled = false;
+      let lockOwner = null;
+      let balance = 10000;
+      let dispensed = 0;
+      let animTimer = null;
+      let state = {};
+
+      const $ = (id) => document.getElementById(id);
+
+      function getSteps() {
+        return mutexEnabled ? STEPS_WITH_LOCK : STEPS_NO_LOCK;
+      }
+
+      function stopAnim() {
+        if (animTimer) {
+          clearInterval(animTimer);
+          animTimer = null;
+        }
+      }
+
+      function addLog(msg, cls) {
+        const box = $("bankLog");
+        const line = document.createElement("div");
+        if (cls) line.className = cls;
+        line.textContent = msg;
+        box.appendChild(line);
+        box.scrollTop = box.scrollHeight;
+      }
+
+      function renderLane(who) {
+        const s = state[who];
+        const steps = getSteps();
+        const list = $("steps" + who);
+        list.innerHTML = "";
+
+        steps.forEach((st, idx) => {
+          const div = document.createElement("div");
+          let cls = "step-item" + (st.isLock ? " lock-step" : "");
+          if (idx < s.step) {
+            cls += st.isLock ? " lock-completed" : " completed";
+          } else if (idx === s.step && !s.done) {
+            cls += s.blocked ? " blocked-step" : " active";
+          }
+          div.className = cls;
+
+          let right = "";
+          if (st.id === "lock") {
+            if (idx < s.step) right = "ACQUIRED";
+            else if (s.blocked && idx === s.step) right = "WAITING...";
+          } else if (st.id === "read" && s.localBal !== null) {
+            right = "$" + s.localBal.toLocaleString();
+          } else if (st.id === "check" && s.ok !== null) {
+            right = s.ok ? "TRUE" : "DENY";
+          } else if (st.id === "compute" && s.newBal !== null) {
+            right = "$" + s.newBal.toLocaleString();
+          } else if (st.id === "write" && s.written) {
+            right = "PAID $1,000";
+          } else if (st.id === "unlock" && s.done) {
+            right = "RELEASED";
+          }
+
+          div.innerHTML = `<span>${st.label}</span><span class="step-right">${right}</span>`;
+          list.appendChild(div);
+        });
+
+        $("reg" + who).textContent = s.localBal === null
+          ? "Local snapshot: —"
+          : `Local snapshot = $${s.localBal.toLocaleString()}` +
+            (s.newBal !== null ? `  ->  newBal = $${s.newBal.toLocaleString()}` : "");
+
+        const lane = $("lane" + who);
+        const badge = $("status" + who);
+        if (s.done) {
+          lane.className = "lane done";
+          badge.className = "badge done";
+          badge.textContent = "Finished";
+        } else if (s.blocked) {
+          lane.className = "lane blocked";
+          badge.className = "badge blocked";
+          badge.textContent = "BLOCKED (Waiting Lock)";
+        } else if (lockOwner === who) {
+          lane.className = "lane holding";
+          badge.className = "badge holding";
+          badge.textContent = "Holds balanceLock";
+        } else {
+          lane.className = "lane";
+          badge.className = "badge ready";
+          badge.textContent = `Next: Step ${s.step + 1}/${steps.length}`;
+        }
+
+        $("step" + who + "Btn").disabled = s.done || !!animTimer;
+        $("hint" + who).textContent = s.blocked
+          ? `Waiting for ATM ${who === "A" ? "B" : "A"} to call UNLOCK`
+          : (lockOwner === who ? "Inside protected critical section" : "");
+      }
+
+      function renderBank() {
+        $("mutexSwitch").querySelectorAll(".pill-btn").forEach((b) => {
+          b.classList.toggle("active", (b.dataset.val === "on") === mutexEnabled);
+        });
+
+        const expected = 10000 - dispensed;
+        $("balanceVal").textContent = "$" + balance.toLocaleString();
+        $("dispensedVal").textContent = "$" + dispensed.toLocaleString();
+        $("expectedVal").textContent = "$" + expected.toLocaleString();
+        $("balanceVal").className = "stat-val" +
+          (balance !== expected ? " bad" : state.A.done && state.B.done ? " ok" : "");
+
+        // Lock status box
+        const lockBox = $("lockBox");
+        const lockVal = $("lockVal");
+        const lockSub = $("lockSub");
+        if (!mutexEnabled) {
+          lockBox.className = "stat-box lock-off";
+          lockVal.className = "stat-val bad";
+          lockVal.textContent = "DISABLED";
+          lockSub.textContent = "Both ATMs can interleave freely";
+        } else if (lockOwner) {
+          const waiter = state.A.blocked ? "ATM A waiting" : state.B.blocked ? "ATM B waiting" : "Exclusive access";
+          lockBox.className = "stat-box lock-held";
+          lockVal.className = "stat-val held";
+          lockVal.textContent = `LOCKED (ATM ${lockOwner})`;
+          lockSub.textContent = waiter;
+        } else {
+          lockBox.className = "stat-box lock-free";
+          lockVal.className = "stat-val ok";
+          lockVal.textContent = "UNLOCKED (Free)";
+          lockSub.textContent = "Next ATM to call LOCK acquires it";
+        }
+
+        renderLane("A");
+        renderLane("B");
+
+        const out = $("bankOutcome");
+        if (state.A.done && state.B.done) {
+          if (balance !== expected) {
+            out.className = "outcome-box danger";
+            out.innerHTML = `<strong>RACE EXPLOITED (Lost Update!):</strong> Both ATMs read <code>$10,000</code> and dispensed <code>$1,000</code> each (total <code>$2,000</code>), yet the final balance is <code>$${balance.toLocaleString()}</code> instead of <code>$${expected.toLocaleString()}</code> — $1,000 vanished!`;
+          } else {
+            out.className = "outcome-box success";
+            out.innerHTML = mutexEnabled
+              ? `<strong>Synchronized &amp; Consistent ($8,000):</strong> <code>balanceLock</code> forced ATM B to wait until ATM A finished and unlocked, so ATM B read the updated <code>$9,000</code> balance and wrote <code>$8,000</code>.`
+              : `<strong>Consistent ($8,000) — By Luck Only:</strong> The threads happened not to interleave, so the balance is <code>$8,000</code>. Try Demo 1 to see how interleaving breaks it without a lock!`;
+          }
+        } else if (state.A.blocked || state.B.blocked) {
+          const blockedWho = state.A.blocked ? "A" : "B";
+          out.className = "outcome-box info";
+          out.innerHTML = `<strong>Synchronization in Action:</strong> ATM ${blockedWho} called <code>LOCK(balanceLock)</code>, saw it held by <strong>ATM ${lockOwner}</strong>, and is now <strong>BLOCKED</strong>. It cannot read <code>balance</code> until ATM ${lockOwner} reaches <code>UNLOCK(balanceLock)</code>.`;
+        } else {
+          out.className = "outcome-box info";
+          out.innerHTML = mutexEnabled
+            ? `<strong>Mutex ON:</strong> Step ATM A into <code>LOCK</code>, then click <strong>Step ATM B</strong> to watch ATM B get blocked until ATM A calls <code>UNLOCK</code>.`
+            : `<strong>Mutex OFF:</strong> Try stepping ATM A to <code>READ</code>, then ATM B to <code>READ</code> before either writes—or click <strong>Demo 1</strong> vs. <strong>Demo 2</strong> above.`;
+        }
+      }
+
+      function stepAtm(who) {
+        const other = who === "A" ? "B" : "A";
+        const s = state[who];
+        if (s.done) return;
+
+        const steps = getSteps();
+        const current = steps[s.step];
+
+        if (current.id === "lock") {
+          if (lockOwner && lockOwner !== who) {
+            s.blocked = true;
+            addLog(`[ATM ${who}] LOCK(balanceLock) -> BLOCKED! (Currently held by ATM ${lockOwner})`, "log-blocked");
+            renderBank();
+            return;
+          }
+          lockOwner = who;
+          s.blocked = false;
+          s.step += 1;
+          addLog(`[ATM ${who}] LOCK(balanceLock) -> ACQUIRED lock (entering critical section)`, "log-lock");
+        } else if (current.id === "read") {
+          s.localBal = balance;
+          s.step += 1;
+          const staleNote = (!mutexEnabled && state[other].localBal === balance && !state[other].done)
+            ? "  <-- BOTH ATMs now hold stale $10,000!" : "";
+          addLog(`[ATM ${who}] READ shared balance -> $${s.localBal.toLocaleString()}${staleNote}`, staleNote ? "log-danger" : "");
+        } else if (current.id === "check") {
+          s.ok = s.localBal >= 1000;
+          addLog(`[ATM ${who}] CHECK $${s.localBal.toLocaleString()} >= $1,000 -> ${s.ok ? "TRUE" : "FALSE"}`);
+          if (!s.ok) {
+            s.step = mutexEnabled ? steps.length - 1 : steps.length;
+            if (!mutexEnabled) s.done = true;
+          } else {
+            s.step += 1;
+          }
+        } else if (current.id === "compute") {
+          s.newBal = s.localBal - 1000;
+          s.step += 1;
+          addLog(`[ATM ${who}] COMPUTE $${s.localBal.toLocaleString()} - $1,000 = $${s.newBal.toLocaleString()}`);
+        } else if (current.id === "write") {
+          balance = s.newBal;
+          dispensed += 1000;
+          s.written = true;
+          s.step += 1;
+          const bad = balance !== (10000 - dispensed);
+          addLog(
+            `[ATM ${who}] WRITE balance = $${balance.toLocaleString()} & PAY $1,000` + (bad ? "  <-- OVERWROTE ATM A'S UPDATE!" : ""),
+            bad ? "log-danger" : "log-ok"
+          );
+          if (!mutexEnabled) {
+            s.done = true;
+          }
+        } else if (current.id === "unlock") {
+          lockOwner = null;
+          s.step += 1;
+          s.done = true;
+          const woke = state[other].blocked ? ` -> wakes up ATM ${other}!` : "";
+          state[other].blocked = false;
+          addLog(`[ATM ${who}] UNLOCK(balanceLock) -> RELEASED lock${woke}`, "log-lock");
+        }
+
+        renderBank();
+      }
+
+      function resetBank() {
+        stopAnim();
+        lockOwner = null;
+        balance = 10000;
+        dispensed = 0;
+        state = {
+          A: { step: 0, localBal: null, ok: null, newBal: null, written: false, done: false, blocked: false },
+          B: { step: 0, localBal: null, ok: null, newBal: null, written: false, done: false, blocked: false }
+        };
+        $("bankLog").innerHTML = "";
+        addLog(`Initialized shared account balance = $10,000 (Mutex Lock: ${mutexEnabled ? "ON" : "OFF"}).`);
+        renderBank();
+      }
+
+      function playSequence(seq, delayMs) {
+        let i = 0;
+        renderBank();
+        animTimer = setInterval(() => {
+          if (i >= seq.length) {
+            stopAnim();
+            renderBank();
+            return;
+          }
+          stepAtm(seq[i]);
+          i += 1;
+          if (i >= seq.length) {
+            stopAnim();
+            renderBank();
+          }
+        }, delayMs);
+        renderBank();
+      }
+
+      $("stepABtn").addEventListener("click", () => stepAtm("A"));
+      $("stepBBtn").addEventListener("click", () => stepAtm("B"));
+      $("resetBankBtn").addEventListener("click", resetBank);
+
+      $("mutexSwitch").addEventListener("click", (e) => {
+        const b = e.target.closest(".pill-btn");
+        if (!b) return;
+        mutexEnabled = b.dataset.val === "on";
+        resetBank();
+      });
+
+      // Demo 1: Interleaved WITHOUT lock -> Lost Update ($9,000)
+      $("presetRaceBtn").addEventListener("click", () => {
+        mutexEnabled = false;
+        resetBank();
+        playSequence(["A", "B", "A", "B", "A", "B", "A", "B"], 520);
+      });
+
+      // Demo 2: Attempt the SAME interleaving WITH Mutex ON!
+      // A acquires lock -> B tries LOCK and gets BLOCKED -> A finishes & unlocks -> B wakes up, acquires lock, reads $9,000, writes $8,000!
+      $("presetSafeBtn").addEventListener("click", () => {
+        mutexEnabled = true;
+        resetBank();
+        playSequence([
+          "A", // 1. A acquires LOCK
+          "B", // 2. B tries LOCK -> BLOCKED!
+          "A", // 3. A reads $10,000
+          "A", // 4. A checks >= $1,000
+          "A", // 5. A computes $9,000
+          "A", // 6. A writes $9,000 & pays
+          "A", // 7. A unlocks -> wakes B!
+          "B", // 8. B acquires LOCK
+          "B", // 9. B reads updated $9,000
+          "B", // 10. B checks >= $1,000
+          "B", // 11. B computes $8,000
+          "B", // 12. B writes $8,000 & pays
+          "B"  // 13. B unlocks
+        ], 540);
+      });
+
+      resetBank();
+    })();
+  </script>
+</body>
+</html>

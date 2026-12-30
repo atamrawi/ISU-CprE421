@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Deadlock &amp; Resource Allocation Graph</title>
+  <style>
+    :root {
+      --bg: #f8fafc; --card: #ffffff; --border: #e2e8f0; --text: #0f172a; --muted: #64748b;
+      --accent: #2563eb; --accent-soft: #eff6ff;
+      --success: #059669; --success-soft: #ecfdf5;
+      --warn: #d97706; --warn-soft: #fffbeb;
+      --danger: #dc2626; --danger-soft: #fef2f2;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.5; -webkit-font-smoothing: antialiased;
+    }
+    .container { max-width: 1180px; margin: 0 auto; padding: 24px 26px 44px; }
+
+    .header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 14px; margin-bottom: 16px;
+    }
+    h1 { margin: 0; font-size: 1.55rem; font-weight: 800; letter-spacing: -0.02em; }
+    .subtitle { margin: 4px 0 0; color: var(--muted); font-size: 0.92rem; }
+    code {
+      font-family: var(--mono); font-size: 0.88em; background: #f1f5f9;
+      padding: 1px 5px; border-radius: 4px;
+    }
+
+    .top-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn {
+      border: 1.5px solid var(--accent); background: var(--accent); color: #ffffff;
+      padding: 8px 14px; border-radius: 9px; font-size: 0.84rem; font-weight: 750;
+      cursor: pointer; white-space: nowrap; transition: all 0.14s ease;
+    }
+    .btn:hover:not(:disabled) { filter: brightness(0.94); }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .btn.secondary {
+      background: var(--card); color: var(--text); border-color: var(--border);
+    }
+    .btn.secondary:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+    .btn.danger-outline {
+      background: var(--danger-soft); color: var(--danger); border-color: #fca5a5;
+    }
+    .btn.danger-outline:hover:not(:disabled) { background: #fee2e2; }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 20px 22px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+
+    .workspace {
+      display: grid; grid-template-columns: 1.2fr 1fr; gap: 20px; align-items: stretch;
+    }
+    @media (max-width: 860px) { .workspace { grid-template-columns: 1fr; } }
+
+    .rag-wrap {
+      background: var(--bg); border: 1.5px solid var(--border); border-radius: 12px;
+      padding: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      transition: border-color 0.2s ease, background 0.2s ease;
+    }
+    .rag-wrap.deadlocked {
+      border-color: var(--danger); background: #fff5f5;
+    }
+    .legend {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 18px;
+      font-size: 0.81rem; color: var(--muted); margin-top: 10px;
+    }
+    .legend strong { color: var(--text); }
+
+    /* Thread Control Panels */
+    .controls-col {
+      display: flex; flex-direction: column; gap: 14px; justify-content: space-between;
+    }
+    .thread-box {
+      border: 2px solid var(--border); border-radius: 12px; padding: 15px 16px;
+      background: var(--bg); transition: all 0.2s ease;
+    }
+    .thread-box.t1 { border-left: 5px solid var(--accent); }
+    .thread-box.t2 { border-left: 5px solid var(--success); }
+    .thread-box.blocked { border-color: var(--warn); background: var(--warn-soft); }
+    .thread-box.deadlocked { border-color: var(--danger); background: var(--danger-soft); }
+
+    .thread-hdr {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      margin-bottom: 12px; font-weight: 800; font-size: 0.98rem;
+    }
+    .badge {
+      font-size: 0.74rem; font-weight: 800; padding: 3px 10px; border-radius: 999px; white-space: nowrap;
+    }
+    .badge.ready   { background: var(--accent-soft); color: var(--accent); }
+    .badge.ok      { background: var(--success-soft); color: var(--success); }
+    .badge.blocked { background: #fef3c7; color: #b45309; }
+    .badge.danger  { background: #fee2e2; color: var(--danger); }
+
+    .res-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: var(--card); border: 1px solid var(--border); border-radius: 9px;
+      padding: 9px 12px; margin-bottom: 8px;
+    }
+    .res-row:last-child { margin-bottom: 0; }
+    .res-info { display: flex; flex-direction: column; }
+    .res-name { font-family: var(--mono); font-size: 0.85rem; font-weight: 800; }
+    .res-state { font-size: 0.75rem; color: var(--muted); font-weight: 600; }
+
+    .res-btns { display: flex; gap: 6px; }
+    .act-btn {
+      border: 1.5px solid var(--border); background: var(--bg); color: var(--text);
+      padding: 6px 12px; border-radius: 7px; font-size: 0.8rem; font-weight: 750;
+      cursor: pointer; white-space: nowrap; transition: all 0.14s ease;
+    }
+    .act-btn.lock {
+      background: var(--accent); color: #fff; border-color: var(--accent);
+    }
+    .act-btn.lock.t2 {
+      background: var(--success); border-color: var(--success);
+    }
+    .act-btn.lock:hover:not(:disabled) { filter: brightness(0.93); }
+    .act-btn.unlock {
+      background: var(--card); color: var(--text); border-color: #94a3b8;
+    }
+    .act-btn.unlock:hover:not(:disabled) { border-color: var(--danger); color: var(--danger); }
+    .act-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    .outcome-box {
+      padding: 13px 16px; border-radius: 10px; border: 1.5px solid var(--border);
+      font-size: 0.92rem; margin-top: 16px; font-weight: 600;
+    }
+    .outcome-box.danger  { background: var(--danger-soft);  border-color: #fca5a5; color: #991b1b; }
+    .outcome-box.warn    { background: var(--warn-soft);    border-color: #fcd34d; color: #92400e; }
+    .outcome-box.success { background: var(--success-soft); border-color: #6ee7b7; color: #065f46; }
+    .outcome-box.info    { background: var(--accent-soft);  border-color: #bfdbfe; color: #1e3a8a; }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <div class="header">
+      <div>
+        <h1>Deadlock &amp; Resource Allocation Graph</h1>
+        <p class="subtitle">
+          Manually lock and unlock <strong>Resource 1</strong> and <strong>Resource 2</strong> from Thread 1 and Thread 2 to build or avoid a circular wait deadlock.
+        </p>
+      </div>
+      <div class="top-actions">
+        <button class="btn danger-outline" id="demoDeadlockBtn" type="button">Trigger Deadlock Example</button>
+        <button class="btn secondary" id="resetBtn" type="button">Reset</button>
+      </div>
+    </div>
+
+    <section class="card">
+      <div class="workspace">
+        <!-- Left: Resource Allocation Graph -->
+        <div class="rag-wrap" id="ragWrap">
+          <svg id="ragSvg" viewBox="0 0 500 310" width="100%" style="max-width:500px;">
+            <defs>
+              <marker id="arrBlue" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                <path d="M0,0 L8,4 L0,8 z" fill="#2563eb"/>
+              </marker>
+              <marker id="arrGreen" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                <path d="M0,0 L8,4 L0,8 z" fill="#059669"/>
+              </marker>
+              <marker id="arrWarn" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                <path d="M0,0 L8,4 L0,8 z" fill="#d97706"/>
+              </marker>
+              <marker id="arrRed" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                <path d="M0,0 L8,4 L0,8 z" fill="#dc2626"/>
+              </marker>
+            </defs>
+
+            <!-- Thread 1 -->
+            <rect id="nodeT1" x="36" y="28" width="136" height="62" rx="31" fill="#eff6ff" stroke="#2563eb" stroke-width="2.2"/>
+            <text x="104" y="55" text-anchor="middle" font-size="15" font-weight="800" fill="#0f172a">Thread 1</text>
+            <text id="subT1" x="104" y="75" text-anchor="middle" font-size="11.5" font-weight="600" fill="#475569">Idle</text>
+
+            <!-- Thread 2 -->
+            <rect id="nodeT2" x="328" y="28" width="136" height="62" rx="31" fill="#ecfdf5" stroke="#059669" stroke-width="2.2"/>
+            <text x="396" y="55" text-anchor="middle" font-size="15" font-weight="800" fill="#0f172a">Thread 2</text>
+            <text id="subT2" x="396" y="75" text-anchor="middle" font-size="11.5" font-weight="600" fill="#475569">Idle</text>
+
+            <!-- Resource 1 -->
+            <rect id="nodeR1" x="44" y="218" width="120" height="62" rx="10" fill="#ffffff" stroke="#64748b" stroke-width="2.2"/>
+            <text x="104" y="245" text-anchor="middle" font-size="14.5" font-weight="800" fill="#0f172a">Resource 1</text>
+            <text id="subR1" x="104" y="265" text-anchor="middle" font-size="11.5" font-weight="600" fill="#475569">Free</text>
+
+            <!-- Resource 2 -->
+            <rect id="nodeR2" x="336" y="218" width="120" height="62" rx="10" fill="#ffffff" stroke="#64748b" stroke-width="2.2"/>
+            <text x="396" y="245" text-anchor="middle" font-size="14.5" font-weight="800" fill="#0f172a">Resource 2</text>
+            <text id="subR2" x="396" y="265" text-anchor="middle" font-size="11.5" font-weight="600" fill="#475569">Free</text>
+
+            <!-- Dynamic Edges -->
+            <g id="edgesLayer"></g>
+          </svg>
+
+          <div class="legend">
+            <span><strong>Solid arrow (Resource &rarr; Thread):</strong> Held By</span>
+            <span><strong>Dashed arrow (Thread &rarr; Resource):</strong> Waiting For</span>
+          </div>
+        </div>
+
+        <!-- Right: Interactive Lock/Unlock Controls -->
+        <div class="controls-col">
+          <!-- Thread 1 Controls -->
+          <div class="thread-box t1" id="boxT1">
+            <div class="thread-hdr">
+              <span>Thread 1 Controls</span>
+              <span class="badge ready" id="badgeT1">Running</span>
+            </div>
+
+            <div class="res-row">
+              <div class="res-info">
+                <span class="res-name">Resource 1</span>
+                <span class="res-state" id="t1r1State">Free</span>
+              </div>
+              <div class="res-btns">
+                <button class="act-btn lock" id="t1Lock1" type="button">Lock R1</button>
+                <button class="act-btn unlock" id="t1Unlock1" type="button">Unlock R1</button>
+              </div>
+            </div>
+
+            <div class="res-row">
+              <div class="res-info">
+                <span class="res-name">Resource 2</span>
+                <span class="res-state" id="t1r2State">Free</span>
+              </div>
+              <div class="res-btns">
+                <button class="act-btn lock" id="t1Lock2" type="button">Lock R2</button>
+                <button class="act-btn unlock" id="t1Unlock2" type="button">Unlock R2</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Thread 2 Controls -->
+          <div class="thread-box t2" id="boxT2">
+            <div class="thread-hdr">
+              <span>Thread 2 Controls</span>
+              <span class="badge ok" id="badgeT2">Running</span>
+            </div>
+
+            <div class="res-row">
+              <div class="res-info">
+                <span class="res-name">Resource 1</span>
+                <span class="res-state" id="t2r1State">Free</span>
+              </div>
+              <div class="res-btns">
+                <button class="act-btn lock t2" id="t2Lock1" type="button">Lock R1</button>
+                <button class="act-btn unlock" id="t2Unlock1" type="button">Unlock R1</button>
+              </div>
+            </div>
+
+            <div class="res-row">
+              <div class="res-info">
+                <span class="res-name">Resource 2</span>
+                <span class="res-state" id="t2r2State">Free</span>
+              </div>
+              <div class="res-btns">
+                <button class="act-btn lock t2" id="t2Lock2" type="button">Lock R2</button>
+                <button class="act-btn unlock" id="t2Unlock2" type="button">Unlock R2</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="outcome-box info" id="outcomeBox"></div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const $ = (id) => document.getElementById(id);
+
+      // owner[1] and owner[2]: null | 1 | 2
+      // wait[1] and wait[2]:   null | 1 | 2 (resource number this thread is blocked waiting on)
+      let owner = { 1: null, 2: null };
+      let wait  = { 1: null, 2: null };
+
+      function getDeadlockCycle() {
+        // Cycle 1: T1 holds R1 & waits R2, T2 holds R2 & waits R1
+        if (owner[1] === 1 && wait[1] === 2 && owner[2] === 2 && wait[2] === 1) {
+          return "Thread 1 → Resource 2 → Thread 2 → Resource 1 → Thread 1";
+        }
+        // Cycle 2: T1 holds R2 & waits R1, T2 holds R1 & waits R2
+        if (owner[2] === 1 && wait[1] === 1 && owner[1] === 2 && wait[2] === 2) {
+          return "Thread 1 → Resource 1 → Thread 2 → Resource 2 → Thread 1";
+        }
+        return null;
+      }
+
+      function acquire(tid, rid) {
+        if (wait[tid] !== null) return; // Blocked thread cannot run
+        if (owner[rid] === tid) return; // Already holds it
+        if (owner[rid] === null) {
+          owner[rid] = tid;
+        } else {
+          // Resource is held by the other thread -> this thread blocks waiting for rid
+          wait[tid] = rid;
+        }
+        render();
+      }
+
+      function release(tid, rid) {
+        if (wait[tid] !== null) return; // Blocked thread cannot run
+        if (owner[rid] !== tid) return; // Doesn't own it
+        const other = tid === 1 ? 2 : 1;
+        if (wait[other] === rid) {
+          // Wake up the waiting thread and hand it the resource immediately
+          wait[other] = null;
+          owner[rid] = other;
+        } else {
+          owner[rid] = null;
+        }
+        render();
+      }
+
+      function drawEdges(dead) {
+        const layer = $("edgesLayer");
+        layer.innerHTML = "";
+
+        function addEdge(x1, y1, x2, y2, dashed, color, marker, label, lx, ly) {
+          const l = document.createElementNS("http://www.w3.org/2000/svg", "line");
+          l.setAttribute("x1", x1); l.setAttribute("y1", y1);
+          l.setAttribute("x2", x2); l.setAttribute("y2", y2);
+          l.setAttribute("stroke", color);
+          l.setAttribute("stroke-width", dead ? "3.2" : "2.5");
+          if (dashed) l.setAttribute("stroke-dasharray", "6,5");
+          l.setAttribute("marker-end", `url(#${marker})`);
+          layer.appendChild(l);
+
+          const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
+          t.setAttribute("x", lx); t.setAttribute("y", ly);
+          t.setAttribute("font-size", "11.5");
+          t.setAttribute("font-weight", "800");
+          t.setAttribute("fill", color);
+          t.setAttribute("text-anchor", "middle");
+          t.textContent = label;
+          layer.appendChild(t);
+        }
+
+        // Held edges (Solid: Resource -> Thread)
+        if (owner[1] === 1) {
+          addEdge(116, 218, 116, 94, false, dead ? "#dc2626" : "#2563eb", dead ? "arrRed" : "arrBlue", "held by T1", 156, 158);
+        }
+        if (owner[1] === 2) {
+          addEdge(152, 218, 356, 90, false, dead ? "#dc2626" : "#059669", dead ? "arrRed" : "arrGreen", "held by T2", 216, 144);
+        }
+        if (owner[2] === 2) {
+          addEdge(384, 218, 384, 94, false, dead ? "#dc2626" : "#059669", dead ? "arrRed" : "arrGreen", "held by T2", 344, 158);
+        }
+        if (owner[2] === 1) {
+          addEdge(348, 218, 144, 90, false, dead ? "#dc2626" : "#2563eb", dead ? "arrRed" : "arrBlue", "held by T1", 284, 144);
+        }
+
+        // Waiting edges (Dashed: Thread -> Resource)
+        if (wait[1] === 1) {
+          addEdge(90, 90, 90, 214, true, dead ? "#dc2626" : "#d97706", dead ? "arrRed" : "arrWarn", "waits R1", 52, 158);
+        }
+        if (wait[1] === 2) {
+          addEdge(162, 78, 336, 224, true, dead ? "#dc2626" : "#d97706", dead ? "arrRed" : "arrWarn", "waits R2", 288, 186);
+        }
+        if (wait[2] === 2) {
+          addEdge(410, 90, 410, 214, true, dead ? "#dc2626" : "#d97706", dead ? "arrRed" : "arrWarn", "waits R2", 448, 158);
+        }
+        if (wait[2] === 1) {
+          addEdge(338, 78, 164, 224, true, dead ? "#dc2626" : "#d97706", dead ? "arrRed" : "arrWarn", "waits R1", 212, 186);
+        }
+      }
+
+      function heldList(tid) {
+        const list = [];
+        if (owner[1] === tid) list.push("R1");
+        if (owner[2] === tid) list.push("R2");
+        return list;
+      }
+
+      function updateThreadUI(tid, dead) {
+        const box = $("boxT" + tid);
+        const badge = $("badgeT" + tid);
+        const sub = $("subT" + tid);
+        const held = heldList(tid);
+        const isBlocked = wait[tid] !== null;
+
+        box.className = "thread-box t" + tid + (dead ? " deadlocked" : isBlocked ? " blocked" : "");
+
+        if (dead) {
+          badge.className = "badge danger";
+          badge.textContent = "DEADLOCKED";
+          sub.textContent = `Blocked on R${wait[tid]}`;
+        } else if (isBlocked) {
+          badge.className = "badge blocked";
+          badge.textContent = `Blocked (Waiting R${wait[tid]})`;
+          sub.textContent = `Waiting for R${wait[tid]}`;
+        } else if (held.length > 0) {
+          badge.className = tid === 1 ? "badge ready" : "badge ok";
+          badge.textContent = `Holds ${held.join(" & ")}`;
+          sub.textContent = `Holds ${held.join(", ")}`;
+        } else {
+          badge.className = tid === 1 ? "badge ready" : "badge ok";
+          badge.textContent = "Running";
+          sub.textContent = "Idle";
+        }
+
+        [1, 2].forEach((rid) => {
+          const stEl = $(`t${tid}r${rid}State`);
+          const lockBtn = $(`t${tid}Lock${rid}`);
+          const unlockBtn = $(`t${tid}Unlock${rid}`);
+
+          if (owner[rid] === tid) {
+            stEl.textContent = `Held by Thread ${tid}`;
+          } else if (wait[tid] === rid) {
+            stEl.textContent = `Waiting (held by Thread ${owner[rid]})`;
+          } else if (owner[rid] !== null) {
+            stEl.textContent = `Held by Thread ${owner[rid]} (locking will block)`;
+          } else {
+            stEl.textContent = "Free";
+          }
+
+          lockBtn.disabled = isBlocked || owner[rid] === tid;
+          unlockBtn.disabled = isBlocked || owner[rid] !== tid;
+        });
+      }
+
+      function render() {
+        const cycle = getDeadlockCycle();
+        const dead = cycle !== null;
+
+        $("ragWrap").className = "rag-wrap" + (dead ? " deadlocked" : "");
+        $("subR1").textContent = owner[1] ? `Held by T${owner[1]}` : "Free";
+        $("subR2").textContent = owner[2] ? `Held by T${owner[2]}` : "Free";
+
+        $("nodeT1").setAttribute("stroke", dead ? "#dc2626" : "#2563eb");
+        $("nodeT2").setAttribute("stroke", dead ? "#dc2626" : "#059669");
+        $("nodeR1").setAttribute("stroke", dead ? "#dc2626" : "#64748b");
+        $("nodeR2").setAttribute("stroke", dead ? "#dc2626" : "#64748b");
+
+        updateThreadUI(1, dead);
+        updateThreadUI(2, dead);
+        drawEdges(dead);
+
+        const out = $("outcomeBox");
+        if (dead) {
+          out.className = "outcome-box danger";
+          out.innerHTML = `<strong>DEADLOCK DETECTED!</strong> Circular wait cycle: <code>${cycle}</code>. Both threads are blocked forever and neither can unlock its resource — click <strong>Reset</strong> to recover.`;
+        } else if (wait[1] !== null || wait[2] !== null) {
+          const blockedTid = wait[1] !== null ? 1 : 2;
+          const holderTid = blockedTid === 1 ? 2 : 1;
+          const res = wait[blockedTid];
+          out.className = "outcome-box warn";
+          out.innerHTML = `<strong>Thread ${blockedTid} is Blocked</strong> waiting for <code>Resource ${res}</code> (held by Thread ${holderTid}). Notice: if Thread ${holderTid} calls <strong>Unlock R${res}</strong>, Thread ${blockedTid} wakes up — if Thread ${holderTid} instead locks the resource held by Thread ${blockedTid}, a <strong>deadlock</strong> occurs!`;
+        } else if (owner[1] !== null && owner[1] === owner[2]) {
+          out.className = "outcome-box success";
+          out.innerHTML = `<strong>Safe Progress:</strong> Thread ${owner[1]} holds both <code>Resource 1</code> and <code>Resource 2</code> and can finish its work and unlock them cleanly.`;
+        } else {
+          out.className = "outcome-box info";
+          out.innerHTML = `<strong>Interactive Mode:</strong> Try locking <code>R1</code> from Thread 1 and <code>R2</code> from Thread 2, then have each request the other's resource to trigger a deadlock — or unlock a resource to unblock a waiting thread.`;
+        }
+      }
+
+      function resetAll() {
+        owner = { 1: null, 2: null };
+        wait  = { 1: null, 2: null };
+        render();
+      }
+
+      $("t1Lock1").addEventListener("click", () => acquire(1, 1));
+      $("t1Unlock1").addEventListener("click", () => release(1, 1));
+      $("t1Lock2").addEventListener("click", () => acquire(1, 2));
+      $("t1Unlock2").addEventListener("click", () => release(1, 2));
+
+      $("t2Lock1").addEventListener("click", () => acquire(2, 1));
+      $("t2Unlock1").addEventListener("click", () => release(2, 1));
+      $("t2Lock2").addEventListener("click", () => acquire(2, 2));
+      $("t2Unlock2").addEventListener("click", () => release(2, 2));
+
+      $("resetBtn").addEventListener("click", resetAll);
+      $("demoDeadlockBtn").addEventListener("click", () => {
+        resetAll();
+        acquire(1, 1);
+        acquire(2, 2);
+        acquire(1, 2);
+        acquire(2, 1);
+      });
+
+      resetAll();
+    })();
+  </script>
+</body>
+</html>
