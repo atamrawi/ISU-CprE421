@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dangling Pointers &amp; Use-After-Free (UAF) Visualizer</title>
+  <style>
+    :root {
+      --bg: #f8fafc; --card: #ffffff; --border: #e2e8f0; --text: #0f172a; --muted: #64748b;
+      --accent: #2563eb; --accent-soft: #eff6ff;
+      --success: #059669; --success-soft: #ecfdf5;
+      --warn: #d97706; --warn-soft: #fffbeb;
+      --danger: #dc2626; --danger-soft: #fef2f2;
+      --purple: #7c3aed; --purple-soft: #f5f3ff;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.5; -webkit-font-smoothing: antialiased;
+    }
+    .container { max-width: 1500px; margin: 0 auto; padding: 24px 28px 44px; }
+
+    .header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 14px; margin-bottom: 16px;
+    }
+    h1 { margin: 0; font-size: 1.55rem; font-weight: 800; letter-spacing: -0.02em; }
+    .subtitle { margin: 4px 0 0; color: var(--muted); font-size: 0.92rem; }
+    code {
+      font-family: var(--mono); font-size: 0.88em; background: #f1f5f9;
+      padding: 1px 5px; border-radius: 4px;
+    }
+
+    .tabs-bar {
+      display: inline-flex; background: #e2e8f0; padding: 4px; border-radius: 10px; gap: 4px;
+    }
+    .tab-btn {
+      border: none; background: transparent; color: var(--muted);
+      padding: 8px 15px; border-radius: 7px; font-size: 0.84rem; font-weight: 750;
+      cursor: pointer; white-space: nowrap; transition: all 0.14s ease;
+    }
+    .tab-btn.active {
+      background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+    }
+    .tab-btn.active.uaf   { color: var(--danger); }
+    .tab-btn.active.alias { color: var(--warn); }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 18px 22px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+
+    /* Stepper Bar */
+    .stepper-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; margin-bottom: 16px;
+    }
+    .step-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .step-pill {
+      border: 1.5px solid var(--border); background: var(--bg); color: var(--muted);
+      padding: 6px 12px; border-radius: 999px; font-size: 0.8rem; font-weight: 750;
+      cursor: pointer; white-space: nowrap; transition: all 0.14s ease;
+    }
+    .step-pill.active {
+      background: var(--accent); border-color: var(--accent); color: #fff;
+    }
+    .step-pill.done {
+      background: var(--accent-soft); border-color: #93c5fd; color: var(--accent);
+    }
+    .step-nav { display: flex; gap: 8px; }
+    .btn {
+      border: 1.5px solid var(--accent); background: var(--accent); color: #fff;
+      padding: 8px 15px; border-radius: 9px; font-size: 0.84rem; font-weight: 750;
+      cursor: pointer; white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { filter: brightness(0.94); }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .btn.secondary { background: var(--bg); color: var(--text); border-color: var(--border); }
+    .btn.secondary:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+
+    /* 2-Column Main Workspace */
+    .workspace {
+      display: grid; grid-template-columns: 1fr 1.18fr; gap: 20px; align-items: stretch;
+    }
+    @media (max-width: 960px) { .workspace { grid-template-columns: 1fr; } }
+
+    /* Left: C Code Panel */
+    .code-panel {
+      background: #0f172a; color: #e2e8f0; border-radius: 12px; padding: 15px 16px;
+      display: flex; flex-direction: column;
+    }
+    .code-hdr {
+      display: flex; align-items: center; justify-content: space-between;
+      padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid #334155;
+      font-size: 0.84rem; font-weight: 800; color: #f8fafc;
+    }
+    .code-step-badge {
+      font-family: var(--mono); font-size: 0.74rem; font-weight: 800;
+      padding: 3px 9px; border-radius: 999px; background: #1e293b; color: #93c5fd;
+    }
+    .code-lines {
+      font-family: var(--mono); font-size: 0.81rem; line-height: 1.75; flex: 1;
+    }
+    .c-line {
+      display: flex; gap: 10px; padding: 3px 8px; border-radius: 6px;
+      border-left: 3px solid transparent; transition: all 0.16s ease;
+    }
+    .c-num { color: #64748b; user-select: none; width: 18px; text-align: right; flex-shrink: 0; }
+    .c-txt { white-space: pre; overflow-x: auto; }
+    .c-cmt { color: #94a3b8; }
+    .c-line.hl-ok     { background: rgba(16, 185, 129, 0.22); border-left-color: #34d399; color: #fff; font-weight: 700; }
+    .c-line.hl-warn   { background: rgba(245, 158, 11, 0.24); border-left-color: #fbbf24; color: #fef3c7; font-weight: 700; }
+    .c-line.hl-danger { background: rgba(239, 68, 68, 0.28);  border-left-color: #f87171; color: #fee2e2; font-weight: 700; }
+    .c-line.hl-info   { background: rgba(59, 130, 246, 0.25); border-left-color: #60a5fa; color: #fff; font-weight: 700; }
+
+    /* Right: Memory Diagram */
+    .mem-panel {
+      background: var(--bg); border: 1.5px solid var(--border); border-radius: 12px;
+      padding: 14px 16px; display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .mem-hdr {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      margin-bottom: 10px; flex-wrap: wrap;
+    }
+    .mem-title { font-size: 0.9rem; font-weight: 800; }
+    .freelist-pill {
+      font-family: var(--mono); font-size: 0.77rem; font-weight: 800;
+      padding: 4px 11px; border-radius: 999px; border: 1.5px solid var(--border);
+      background: var(--card); color: var(--muted); white-space: nowrap;
+    }
+    .freelist-pill.has-chunk {
+      background: var(--warn-soft); border-color: #fcd34d; color: #92400e;
+    }
+
+    .svg-wrap {
+      width: 100%; display: flex; justify-content: center; align-items: center; flex: 1;
+    }
+
+    .legend {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 16px;
+      font-size: 0.78rem; color: var(--muted); margin-top: 8px; padding-top: 8px;
+      border-top: 1px dashed #cbd5e1;
+    }
+    .dot {
+      display: inline-block; width: 10px; height: 10px; border-radius: 3px;
+      margin-right: 5px; vertical-align: -1px;
+    }
+
+    /* Bottom Explanation Banner */
+    .explain-box {
+      margin-top: 16px; padding: 14px 17px; border-radius: 11px;
+      border: 1.5px solid var(--border); font-size: 0.92rem; line-height: 1.55;
+    }
+    .explain-box.info    { background: var(--accent-soft);  border-color: #bfdbfe; color: #1e3a8a; }
+    .explain-box.warn    { background: var(--warn-soft);    border-color: #fcd34d; color: #92400e; }
+    .explain-box.danger  { background: var(--danger-soft);  border-color: #fca5a5; color: #991b1b; }
+    .explain-box.success { background: var(--success-soft); border-color: #6ee7b7; color: #065f46; }
+    .explain-box strong  { display: block; font-size: 0.96rem; margin-bottom: 3px; }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <div class="header">
+      <div>
+        <h1>Dangling Pointers &amp; Use-After-Free (UAF)</h1>
+        <p class="subtitle">
+          See why <code>free(ptr)</code> only <strong>marks a heap chunk as available</strong> (without erasing it or clearing <code>ptr</code>), and what happens when a new <code>malloc()</code> reclaims that exact address.
+        </p>
+      </div>
+      <div class="tabs-bar" id="modeSwitch" role="tablist">
+        <button type="button" class="tab-btn uaf active" data-mode="uaf">1. Dangling Pointer &rarr; UAF</button>
+        <button type="button" class="tab-btn alias" data-mode="alias">2. ptr = NULL &amp; The Alias Trap</button>
+      </div>
+    </div>
+
+    <section class="card">
+      <div class="stepper-bar">
+        <div class="step-pills" id="stepPills"></div>
+        <div class="step-nav">
+          <button type="button" class="btn secondary" id="prevBtn">&larr; Prev</button>
+          <button type="button" class="btn" id="nextBtn">Next Step &rarr;</button>
+          <button type="button" class="btn secondary" id="resetBtn">Reset</button>
+        </div>
+      </div>
+
+      <div class="workspace">
+        <!-- Left: C Code -->
+        <div class="code-panel">
+          <div class="code-hdr">
+            <span id="codeTitle">C Code Walkthrough</span>
+            <span class="code-step-badge" id="codeStepBadge">Step 1 / 4</span>
+          </div>
+          <div class="code-lines" id="codeLines"></div>
+        </div>
+
+        <!-- Right: Stack Pointers -> Heap Chunk SVG -->
+        <div class="mem-panel">
+          <div class="mem-hdr">
+            <span class="mem-title">Stack Pointers &rarr; Heap Chunk (<code>0x602010</code>)</span>
+            <span class="freelist-pill" id="freelistPill">Allocator Freelist: [ empty ]</span>
+          </div>
+
+          <div class="svg-wrap">
+            <svg id="memSvg" viewBox="0 0 700 310" width="100%" style="max-width:700px;"></svg>
+          </div>
+
+          <div class="legend">
+            <span><span class="dot" style="background:#059669;"></span>Active Heap Chunk</span>
+            <span><span class="dot" style="background:#d97706;"></span>Marked Free (Reclaimable!)</span>
+            <span><span class="dot" style="background:#dc2626;"></span>Dangling Pointer / Reclaimed UAF</span>
+            <span><span class="dot" style="background:#64748b;"></span>Safe <code>NULL</code> Pointer</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="explain-box info" id="explainBox"></div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const $ = (id) => document.getElementById(id);
+
+      const SCENARIOS = {
+        uaf: {
+          title: "uaf_demo.c (No ptr = NULL)",
+          code: [
+            'char *ptr = malloc(32);      // allocates 0x602010',
+            'strcpy(ptr, "Hello");        // stores "Hello" at 0x602010',
+            'free(ptr);                   // marks 0x602010 FREE (ptr unchanged!)',
+            'char *other = malloc(32);    // allocator REUSES 0x602010!',
+            'strcpy(other, "NEW DATA");   // overwrites 0x602010 with "NEW DATA"',
+            'printf("%s\\n", ptr);         // UAF! reads "NEW DATA" via stale ptr!'
+          ],
+          steps: [
+            {
+              pill: "1. malloc(32)",
+              hlLines: [0, 1], hlCls: "hl-ok",
+              freelist: "empty",
+              chunkState: "active",
+              chunkOwner: "Owned by: ptr",
+              chunkVal: '"Hello"',
+              chunkNote: "Active heap memory",
+              ptrs: [
+                { name: "ptr",   val: "0x602010", status: "valid", label: "valid pointer" },
+                { name: "other", val: "(not created)", status: "none", label: "" }
+              ],
+              boxCls: "success",
+              heading: "Step 1: Heap Allocation — ptr points to active chunk 0x602010",
+              body: "<code>malloc(32)</code> reserves a 32-byte region at <code>0x602010</code> on the heap and stores <code>\"Hello\"</code> there."
+            },
+            {
+              pill: "2. free(ptr)",
+              hlLines: [2], hlCls: "hl-warn",
+              freelist: "0x602010 (32 B)",
+              chunkState: "freed",
+              chunkOwner: "MARKED FREE (in freelist!)",
+              chunkVal: '"Hello"',
+              chunkNote: "Old bytes are NOT erased — region can now be claimed!",
+              ptrs: [
+                { name: "ptr",   val: "0x602010", status: "dangling", label: "DANGLING POINTER!" },
+                { name: "other", val: "(not created)", status: "none", label: "" }
+              ],
+              boxCls: "warn",
+              heading: "Step 2: free(ptr) ONLY marks 0x602010 as free — ptr STILL points there!",
+              body: "<code>free(ptr)</code> does <strong>not</strong> wipe memory and does <strong>not</strong> clear <code>ptr</code>. It simply puts <code>0x602010</code> into the allocator's <strong>freelist</strong> so a future <code>malloc()</code> can claim it. Because <code>ptr</code> still holds <code>0x602010</code>, it is now a <strong>dangling pointer</strong>."
+            },
+            {
+              pill: "3. Reclaim (malloc)",
+              hlLines: [3, 4], hlCls: "hl-danger",
+              freelist: "empty (0x602010 claimed!)",
+              chunkState: "reclaimed",
+              chunkOwner: "RECLAIMED by: other",
+              chunkVal: '"NEW DATA"',
+              chunkNote: "Same address 0x602010 — now overwritten by other!",
+              ptrs: [
+                { name: "ptr",   val: "0x602010", status: "dangling", label: "STILL points here!" },
+                { name: "other", val: "0x602010", status: "attacker", label: "new valid owner" }
+              ],
+              boxCls: "danger",
+              heading: "Step 3: Another malloc(32) claims 0x602010 — Two pointers, ONE region!",
+              body: "The allocator hands the freed <code>0x602010</code> chunk to <code>other</code>, which writes <code>\"NEW DATA\"</code> into it. Now both <code>other</code> (valid) and <code>ptr</code> (dangling) point to the <strong>exact same memory address</strong>!"
+            },
+            {
+              pill: "4. Use After Free!",
+              hlLines: [5], hlCls: "hl-danger",
+              freelist: "empty (owned by other)",
+              chunkState: "uaf",
+              chunkOwner: "UAF ACCESS via stale ptr!",
+              chunkVal: '"NEW DATA"',
+              chunkNote: 'printf("%s", ptr) prints "NEW DATA" — and writing via ptr corrupts other!',
+              ptrs: [
+                { name: "ptr",   val: "0x602010", status: "dangling", label: "reads/corrupts other!" },
+                { name: "other", val: "0x602010", status: "attacker", label: "valid owner" }
+              ],
+              boxCls: "danger",
+              heading: "Step 4: Use-After-Free Happens!",
+              body: "Using <code>ptr</code> after <code>free()</code> unknowingly reads <code>other</code>'s data (<code>\"NEW DATA\"</code>) instead of <code>\"Hello\"</code> — and any write through <code>ptr</code> would silently corrupt <code>other</code>'s memory!"
+            }
+          ]
+        },
+
+        alias: {
+          title: "alias_trap.c (Why ptr = NULL Alone Isn't Enough)",
+          code: [
+            'char *ptr   = malloc(32);    // allocates 0x602010',
+            'strcpy(ptr, "Hello");        // stores "Hello"',
+            'char *alias = ptr;           // second pointer to 0x602010!',
+            'free(ptr);                   // marks 0x602010 FREE',
+            'ptr = NULL;                  // ptr is safe... but alias is NOT!',
+            'char *other = malloc(32);    // reclaims 0x602010',
+            'strcpy(other, "NEW DATA");   // overwrites 0x602010',
+            'printf("%s\\n", alias);       // UAF via alias! prints "NEW DATA"'
+          ],
+          steps: [
+            {
+              pill: "1. malloc + alias",
+              hlLines: [0, 1, 2], hlCls: "hl-ok",
+              freelist: "empty",
+              chunkState: "active",
+              chunkOwner: "Owned by: ptr & alias",
+              chunkVal: '"Hello"',
+              chunkNote: "Both pointers refer to 0x602010",
+              ptrs: [
+                { name: "ptr",   val: "0x602010", status: "valid", label: "original" },
+                { name: "alias", val: "0x602010", status: "valid", label: "aliased copy" },
+                { name: "other", val: "(not created)", status: "none", label: "" }
+              ],
+              boxCls: "success",
+              heading: "Step 1: Two pointers reference the same heap region",
+              body: "In real C/C++ code, pointers are often copied into other variables or structs. Both <code>ptr</code> and <code>alias</code> hold <code>0x602010</code>."
+            },
+            {
+              pill: "2. free(ptr); ptr=NULL",
+              hlLines: [3, 4], hlCls: "hl-warn",
+              freelist: "0x602010 (32 B)",
+              chunkState: "freed",
+              chunkOwner: "MARKED FREE (in freelist!)",
+              chunkVal: '"Hello"',
+              chunkNote: "ptr is NULL, but alias STILL points to freed 0x602010!",
+              ptrs: [
+                { name: "ptr",   val: "0x0 (NULL)", status: "null", label: "safely cleared" },
+                { name: "alias", val: "0x602010",   status: "dangling", label: "STILL DANGLING!" },
+                { name: "other", val: "(not created)", status: "none", label: "" }
+              ],
+              boxCls: "warn",
+              heading: "Step 2: ptr = NULL clears ptr — but alias STILL dangles!",
+              body: "Setting <code>ptr = NULL</code> after <code>free(ptr)</code> prevents using <code>ptr</code> again, <strong>but does not clear <code>alias</code></strong>. <code>alias</code> still points right at the freed chunk <code>0x602010</code>."
+            },
+            {
+              pill: "3. Reclaim (malloc)",
+              hlLines: [5, 6], hlCls: "hl-danger",
+              freelist: "empty (0x602010 claimed!)",
+              chunkState: "reclaimed",
+              chunkOwner: "RECLAIMED by: other",
+              chunkVal: '"NEW DATA"',
+              chunkNote: "other and stale alias now share 0x602010!",
+              ptrs: [
+                { name: "ptr",   val: "0x0 (NULL)", status: "null", label: "safe (NULL)" },
+                { name: "alias", val: "0x602010",   status: "dangling", label: "STILL points here!" },
+                { name: "other", val: "0x602010",   status: "attacker", label: "new valid owner" }
+              ],
+              boxCls: "danger",
+              heading: "Step 3: other reclaims 0x602010 — alias still points into it",
+              body: "<code>other = malloc(32)</code> claims <code>0x602010</code> from the freelist and writes <code>\"NEW DATA\"</code>. Even though <code>ptr</code> is <code>NULL</code>, <code>alias</code> still points to <code>other</code>'s memory."
+            },
+            {
+              pill: "4. UAF via alias!",
+              hlLines: [7], hlCls: "hl-danger",
+              freelist: "empty (owned by other)",
+              chunkState: "uaf",
+              chunkOwner: "UAF ACCESS via stale alias!",
+              chunkVal: '"NEW DATA"',
+              chunkNote: 'printf("%s", alias) reads other\'s memory!',
+              ptrs: [
+                { name: "ptr",   val: "0x0 (NULL)", status: "null", label: "safe (NULL)" },
+                { name: "alias", val: "0x602010",   status: "dangling", label: "reads/corrupts other!" },
+                { name: "other", val: "0x602010",   status: "attacker", label: "valid owner" }
+              ],
+              boxCls: "danger",
+              heading: "Step 4: UAF still occurs through the aliased pointer!",
+              body: "Setting <code>ptr = NULL</code> is good hygiene, but it cannot catch aliased pointers—which is why preventing UAF in large programs requires tools like ASan, smart pointers, hardware memory tagging, or Rust."
+            }
+          ]
+        }
+      };
+
+      let mode = "uaf";
+      let stepIdx = 0;
+
+      function esc(s) {
+        return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      }
+
+      function renderSvg(st) {
+        const svg = $("memSvg");
+        const chunkColors = {
+          active:    { fill: "#ecfdf5", stroke: "#059669", dash: "",    hdrFill: "#059669", hdrTxt: "ALLOCATED" },
+          freed:     { fill: "#fffbeb", stroke: "#d97706", dash: "7,5", hdrFill: "#d97706", hdrTxt: "MARKED FREE" },
+          reclaimed: { fill: "#fef2f2", stroke: "#dc2626", dash: "",    hdrFill: "#dc2626", hdrTxt: "RECLAIMED" },
+          uaf:       { fill: "#fee2e2", stroke: "#b91c1c", dash: "",    hdrFill: "#b91c1c", hdrTxt: "UAF COLLISION!" }
+        }[st.chunkState];
+
+        const ptrStyles = {
+          valid:    { fill: "#eff6ff", stroke: "#2563eb", arrow: "#2563eb", dash: "",    marker: "arrBlue" },
+          dangling: { fill: "#fef2f2", stroke: "#dc2626", arrow: "#dc2626", dash: "6,4", marker: "arrRed" },
+          attacker: { fill: "#f5f3ff", stroke: "#7c3aed", arrow: "#7c3aed", dash: "",    marker: "arrPurp" },
+          null:     { fill: "#f1f5f9", stroke: "#64748b", arrow: null,      dash: "",    marker: null },
+          none:     { fill: "#f8fafc", stroke: "#cbd5e1", arrow: null,      dash: "",    marker: null }
+        };
+
+        const count = st.ptrs.length;
+        const startY = count === 2 ? 78 : 42;
+        const gapY   = count === 2 ? 105 : 86;
+
+        let html = `
+          <defs>
+            <marker id="arrBlue" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <path d="M0,0 L8,4 L0,8 z" fill="#2563eb"/>
+            </marker>
+            <marker id="arrRed" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <path d="M0,0 L8,4 L0,8 z" fill="#dc2626"/>
+            </marker>
+            <marker id="arrPurp" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <path d="M0,0 L8,4 L0,8 z" fill="#7c3aed"/>
+            </marker>
+          </defs>
+
+          <!-- Column Labels -->
+          <text x="120" y="22" text-anchor="middle" font-size="12" font-weight="800" fill="#64748b" letter-spacing="0.06em">STACK VARIABLES</text>
+          <text x="515" y="22" text-anchor="middle" font-size="12" font-weight="800" fill="#64748b" letter-spacing="0.06em">HEAP MEMORY</text>
+
+          <!-- Heap Chunk Box -->
+          <rect x="350" y="64" width="330" height="186" rx="12"
+                fill="${chunkColors.fill}" stroke="${chunkColors.stroke}" stroke-width="2.5"
+                ${chunkColors.dash ? `stroke-dasharray="${chunkColors.dash}"` : ""}/>
+
+          <!-- Heap Chunk Header Strip -->
+          <rect x="350" y="64" width="330" height="34" rx="12" fill="${chunkColors.hdrFill}"/>
+          <rect x="350" y="84" width="330" height="14" fill="${chunkColors.hdrFill}"/>
+          <text x="366" y="86" font-family="ui-monospace, Menlo, monospace" font-size="12.5" font-weight="800" fill="#ffffff">0x602010 (32 B)</text>
+          <text x="664" y="86" text-anchor="end" font-size="11.5" font-weight="800" fill="#ffffff">${chunkColors.hdrTxt}</text>
+
+          <!-- Heap Chunk Contents -->
+          <text x="515" y="124" text-anchor="middle" font-size="13.5" font-weight="800" fill="#0f172a">${esc(st.chunkOwner)}</text>
+          <line x1="366" y1="138" x2="664" y2="138" stroke="#cbd5e1" stroke-dasharray="4,3"/>
+          <text x="515" y="182" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="22" font-weight="800"
+                fill="${st.chunkState === "reclaimed" || st.chunkState === "uaf" ? "#dc2626" : "#0f172a"}">${esc(st.chunkVal)}</text>
+
+          <text x="515" y="232" text-anchor="middle" font-size="10.8" font-weight="700" fill="${chunkColors.stroke}">${esc(st.chunkNote)}</text>
+        `;
+
+        // Render Stack Pointer Boxes + Arrows
+        st.ptrs.forEach((p, idx) => {
+          const y = startY + idx * gapY;
+          const ps = ptrStyles[p.status];
+          const midY = y + 32;
+          const targetY = 128 + idx * 34;
+
+          html += `
+            <rect x="20" y="${y}" width="190" height="64" rx="10"
+                  fill="${ps.fill}" stroke="${ps.stroke}" stroke-width="${p.status === "dangling" ? "2.4" : "1.8"}"
+                  ${p.status === "dangling" ? 'stroke-dasharray="5,3"' : ""}/>
+            <text x="34" y="${y + 24}" font-family="ui-monospace, Menlo, monospace" font-size="13.5" font-weight="800" fill="#0f172a">${esc(p.name)}</text>
+            <text x="198" y="${y + 24}" text-anchor="end" font-family="ui-monospace, Menlo, monospace" font-size="12.5" font-weight="800"
+                  fill="${p.status === "dangling" ? "#dc2626" : p.status === "attacker" ? "#7c3aed" : p.status === "valid" ? "#2563eb" : "#64748b"}">${esc(p.val)}</text>
+            <text x="34" y="${y + 47}" font-size="11.5" font-weight="700"
+                  fill="${p.status === "dangling" ? "#dc2626" : p.status === "attacker" ? "#7c3aed" : "#64748b"}">${esc(p.label || "not allocated yet")}</text>
+          `;
+
+          if (ps.arrow) {
+            const ctrlX = 278;
+            html += `
+              <path d="M 210 ${midY} C ${ctrlX} ${midY}, ${ctrlX} ${targetY}, 344 ${targetY}"
+                    fill="none" stroke="${ps.arrow}" stroke-width="${p.status === "dangling" ? "2.8" : "2.4"}"
+                    ${ps.dash ? `stroke-dasharray="${ps.dash}"` : ""}
+                    marker-end="url(#${ps.marker})"/>
+            `;
+          }
+        });
+
+        svg.innerHTML = html;
+      }
+
+      function render() {
+        const sc = SCENARIOS[mode];
+        const st = sc.steps[stepIdx];
+
+        $("modeSwitch").querySelectorAll(".tab-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.mode === mode);
+        });
+
+        // Step pills
+        $("stepPills").innerHTML = sc.steps.map((s, idx) => {
+          const cls = idx === stepIdx ? "active" : (idx < stepIdx ? "done" : "");
+          return `<button type="button" class="step-pill ${cls}" data-step="${idx}">${s.pill}</button>`;
+        }).join("");
+
+        $("prevBtn").disabled = stepIdx === 0;
+        $("nextBtn").disabled = stepIdx === sc.steps.length - 1;
+
+        // Code panel
+        $("codeTitle").textContent = sc.title;
+        $("codeStepBadge").textContent = `Step ${stepIdx + 1} / ${sc.steps.length}`;
+        $("codeLines").innerHTML = sc.code.map((ln, idx) => {
+          const isHl = st.hlLines.includes(idx);
+          const escaped = esc(ln).replace(/(\/\/.*)$/, '<span class="c-cmt">$1</span>');
+          return `<div class="c-line ${isHl ? st.hlCls : ""}"><span class="c-num">${idx + 1}</span><span class="c-txt">${escaped}</span></div>`;
+        }).join("");
+
+        // Freelist pill
+        const fl = $("freelistPill");
+        fl.textContent = `Allocator Freelist: [ ${st.freelist} ]`;
+        fl.className = "freelist-pill" + (st.chunkState === "freed" ? " has-chunk" : "");
+
+        // SVG Diagram
+        renderSvg(st);
+
+        // Explanation banner
+        const ex = $("explainBox");
+        ex.className = "explain-box " + st.boxCls;
+        ex.innerHTML = `<strong>${st.heading}</strong>${st.body}`;
+      }
+
+      $("modeSwitch").addEventListener("click", (e) => {
+        const b = e.target.closest(".tab-btn");
+        if (!b) return;
+        mode = b.dataset.mode;
+        stepIdx = 0;
+        render();
+      });
+
+      $("stepPills").addEventListener("click", (e) => {
+        const b = e.target.closest(".step-pill");
+        if (!b) return;
+        stepIdx = Number(b.dataset.step);
+        render();
+      });
+
+      $("prevBtn").addEventListener("click", () => { if (stepIdx > 0) { stepIdx--; render(); } });
+      $("nextBtn").addEventListener("click", () => { if (stepIdx < SCENARIOS[mode].steps.length - 1) { stepIdx++; render(); } });
+      $("resetBtn").addEventListener("click", () => { stepIdx = 0; render(); });
+
+      render();
+    })();
+  </script>
+</body>
+</html>

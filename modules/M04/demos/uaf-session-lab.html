@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interactive UAF Lab: Session &amp; Feedback Heap Tracker</title>
+  <style>
+    :root {
+      --bg: #f8fafc; --card: #ffffff; --border: #e2e8f0; --text: #0f172a; --muted: #64748b;
+      --accent: #2563eb; --accent-soft: #eff6ff;
+      --success: #059669; --success-soft: #ecfdf5;
+      --warn: #d97706; --warn-soft: #fffbeb;
+      --danger: #dc2626; --danger-soft: #fef2f2;
+      --purple: #7c3aed; --purple-soft: #f5f3ff;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.48; -webkit-font-smoothing: antialiased;
+    }
+    .container { max-width: 1460px; margin: 0 auto; padding: 22px 26px 42px; }
+
+    .header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 14px; margin-bottom: 16px;
+    }
+    h1 { margin: 0; font-size: 1.52rem; font-weight: 800; letter-spacing: -0.02em; }
+    .subtitle { margin: 3px 0 0; color: var(--muted); font-size: 0.91rem; }
+    code {
+      font-family: var(--mono); font-size: 0.88em; background: #f1f5f9;
+      padding: 1px 5px; border-radius: 4px;
+    }
+
+    .top-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .fix-toggle {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: var(--card); border: 1.5px solid var(--border); border-radius: 10px;
+      padding: 6px 12px; font-size: 0.82rem; font-weight: 750; cursor: pointer;
+    }
+    .fix-toggle.on { background: var(--success-soft); border-color: #6ee7b7; color: #065f46; }
+    .btn {
+      border: 1.5px solid var(--accent); background: var(--accent); color: #fff;
+      padding: 8px 14px; border-radius: 9px; font-size: 0.83rem; font-weight: 750;
+      cursor: pointer; white-space: nowrap; transition: all 0.14s ease;
+    }
+    .btn:hover:not(:disabled) { filter: brightness(0.94); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn.secondary { background: var(--card); color: var(--text); border-color: var(--border); }
+    .btn.secondary:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+    .btn.warn { background: var(--warn); border-color: var(--warn); }
+    .btn.purple { background: var(--purple); border-color: var(--purple); }
+    .btn.dark { background: #0f172a; border-color: #0f172a; }
+
+    /* Main 2-column layout */
+    .workspace {
+      display: grid; grid-template-columns: 1.25fr 0.95fr; gap: 18px; align-items: start;
+    }
+    @media (max-width: 1040px) { .workspace { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 16px 20px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04); margin-bottom: 16px;
+    }
+    .card:last-child { margin-bottom: 0; }
+    .card-title {
+      margin: 0 0 12px; font-size: 0.96rem; font-weight: 800;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+
+    /* Command Service Controls */
+    .cmd-grid { display: grid; gap: 9px; }
+    .cmd-row {
+      display: grid; grid-template-columns: 112px 1fr auto; gap: 10px; align-items: center;
+      background: var(--bg); border: 1.5px solid var(--border); border-radius: 10px;
+      padding: 8px 11px;
+    }
+    @media (max-width: 640px) { .cmd-row { grid-template-columns: 1fr; } }
+    .cmd-name {
+      font-family: var(--mono); font-size: 0.85rem; font-weight: 800; color: var(--text);
+    }
+    .cmd-input {
+      width: 100%; border: 1.5px solid #cbd5e1; border-radius: 7px; padding: 6px 10px;
+      font-family: var(--mono); font-size: 0.83rem; background: #fff; color: var(--text);
+    }
+    .cmd-input:focus { outline: none; border-color: var(--accent); }
+    .cmd-note { font-size: 0.81rem; color: var(--muted); font-weight: 600; }
+
+    .chips-row {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px;
+      font-size: 0.77rem; color: var(--muted); font-weight: 700;
+    }
+    .chip {
+      border: 1px solid var(--border); background: var(--bg); color: var(--text);
+      padding: 3px 9px; border-radius: 999px; font-family: var(--mono); font-size: 0.74rem;
+      font-weight: 700; cursor: pointer;
+    }
+    .chip:hover { border-color: var(--purple); color: var(--purple); }
+
+    /* Pointer & Freelist Status Strip */
+    .status-strip {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px;
+    }
+    @media (max-width: 680px) { .status-strip { grid-template-columns: 1fr; } }
+    .ptr-box {
+      background: var(--bg); border: 1.5px solid var(--border); border-radius: 10px;
+      padding: 9px 12px; font-family: var(--mono);
+    }
+    .ptr-box.dangling { background: var(--danger-soft); border-color: #fca5a5; }
+    .ptr-box.active   { background: var(--accent-soft); border-color: #93c5fd; }
+    .ptr-box.fb       { background: var(--purple-soft); border-color: #c4b5fd; }
+    .ptr-box.freelist { background: var(--warn-soft);   border-color: #fcd34d; }
+    .ptr-lbl {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em;
+      font-weight: 800; color: var(--muted); display: flex; justify-content: space-between;
+    }
+    .ptr-val {
+      font-size: 0.96rem; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .ptr-box.dangling .ptr-val { color: var(--danger); }
+    .ptr-box.active .ptr-val   { color: var(--accent); }
+    .ptr-box.fb .ptr-val       { color: var(--purple); }
+
+    /* Heap Chunks Inspector */
+    .heap-list { display: flex; flex-direction: column; gap: 12px; }
+    .heap-empty {
+      text-align: center; padding: 26px 16px; border: 1.5px dashed #cbd5e1;
+      border-radius: 11px; color: var(--muted); font-size: 0.88rem; font-weight: 600;
+    }
+    .chunk-card {
+      border: 2px solid var(--border); border-radius: 12px; padding: 13px 15px;
+      background: var(--bg); transition: all 0.2s ease;
+    }
+    .chunk-card.allocated { border-color: #6ee7b7; background: #f0fdf4; }
+    .chunk-card.freed     { border-color: #f59e0b; border-style: dashed; background: var(--warn-soft); }
+    .chunk-card.uaf       { border-color: var(--danger); background: var(--danger-soft); }
+
+    .chunk-top {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; margin-bottom: 10px;
+    }
+    .chunk-addr { font-family: var(--mono); font-size: 0.94rem; font-weight: 800; }
+    .tag-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tag {
+      font-family: var(--mono); font-size: 0.72rem; font-weight: 800;
+      padding: 2px 9px; border-radius: 999px; white-space: nowrap;
+    }
+    .tag.sess     { background: var(--accent-soft); color: var(--accent); border: 1px solid #93c5fd; }
+    .tag.dangling { background: #fee2e2; color: var(--danger); border: 1px solid #fca5a5; }
+    .tag.fb       { background: var(--purple-soft); color: var(--purple); border: 1px solid #c4b5fd; }
+    .tag.free     { background: #fef3c7; color: #b45309; border: 1px solid #fcd34d; }
+
+    /* 32-Byte Memory Grid (16 cells x 2 rows) */
+    .bytes-grid {
+      display: grid; grid-template-columns: repeat(16, 1fr); gap: 4px; margin-bottom: 8px;
+    }
+    .b-cell {
+      background: #fff; border: 1px solid #cbd5e1; border-radius: 5px;
+      padding: 4px 2px; text-align: center; font-family: var(--mono); line-height: 1.15;
+    }
+    .b-cell.admin-zone {
+      background: #fef3c7; border-color: #f59e0b;
+    }
+    .b-cell.admin-dirty {
+      background: #fee2e2; border-color: var(--danger);
+    }
+    .b-idx { font-size: 0.62rem; color: var(--muted); font-weight: 700; }
+    .b-ch  { font-size: 0.78rem; font-weight: 800; color: var(--text); }
+    .b-hex { font-size: 0.63rem; color: var(--muted); }
+    .b-cell.admin-dirty .b-ch,
+    .b-cell.admin-dirty .b-hex { color: var(--danger); }
+
+    .chunk-meta {
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px;
+      font-family: var(--mono); font-size: 0.78rem; font-weight: 700; color: var(--muted);
+    }
+    .chunk-meta strong { color: var(--text); }
+    .chunk-meta .bad-val { color: var(--danger); font-weight: 800; }
+
+    /* Outcome Box */
+    .outcome-box {
+      padding: 12px 15px; border-radius: 10px; border: 1.5px solid var(--border);
+      font-size: 0.89rem; font-weight: 600; margin-top: 12px;
+    }
+    .outcome-box.info    { background: var(--accent-soft);  border-color: #bfdbfe; color: #1e3a8a; }
+    .outcome-box.warn    { background: var(--warn-soft);    border-color: #fcd34d; color: #92400e; }
+    .outcome-box.success { background: var(--success-soft); border-color: #6ee7b7; color: #065f46; }
+    .outcome-box.danger  { background: var(--danger-soft);  border-color: #fca5a5; color: #991b1b; }
+
+    /* Right Column: C Code + Terminal */
+    .code-panel {
+      background: #0f172a; color: #e2e8f0; border-radius: 14px; padding: 15px 16px;
+      margin-bottom: 16px;
+    }
+    .code-hdr {
+      display: flex; justify-content: space-between; align-items: center;
+      padding-bottom: 9px; margin-bottom: 9px; border-bottom: 1px solid #334155;
+      font-size: 0.84rem; font-weight: 800; color: #f8fafc;
+    }
+    .code-badge {
+      font-family: var(--mono); font-size: 0.73rem; font-weight: 800;
+      padding: 2px 9px; border-radius: 999px; background: #1e293b; color: #93c5fd;
+    }
+    .code-lines { font-family: var(--mono); font-size: 0.78rem; line-height: 1.62; }
+    .c-line {
+      display: flex; gap: 9px; padding: 2px 7px; border-radius: 5px;
+      border-left: 3px solid transparent; transition: all 0.14s ease;
+    }
+    .c-num { color: #64748b; user-select: none; width: 18px; text-align: right; flex-shrink: 0; }
+    .c-txt { white-space: pre; overflow-x: auto; }
+    .c-cmt { color: #94a3b8; }
+    .c-line.hl-blue   { background: rgba(59, 130, 246, 0.26); border-left-color: #60a5fa; color: #fff; font-weight: 700; }
+    .c-line.hl-warn   { background: rgba(245, 158, 11, 0.25); border-left-color: #fbbf24; color: #fef3c7; font-weight: 700; }
+    .c-line.hl-purple { background: rgba(139, 92, 246, 0.28); border-left-color: #a78bfa; color: #ede9fe; font-weight: 700; }
+    .c-line.hl-ok     { background: rgba(16, 185, 129, 0.25); border-left-color: #34d399; color: #d1fae5; font-weight: 700; }
+    .c-line.hl-danger { background: rgba(239, 68, 68, 0.30);  border-left-color: #f87171; color: #fee2e2; font-weight: 700; }
+
+    .term-panel {
+      background: #0f172a; color: #e2e8f0; border-radius: 14px; padding: 14px 16px;
+    }
+    .term-hdr {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 0.78rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;
+      color: #94a3b8; margin-bottom: 8px;
+    }
+    .term-log {
+      font-family: var(--mono); font-size: 0.78rem; line-height: 1.58;
+      max-height: 200px; overflow-y: auto; white-space: pre-wrap;
+    }
+    .t-cmd    { color: #93c5fd; font-weight: 700; }
+    .t-warn   { color: #fbbf24; font-weight: 700; }
+    .t-danger { color: #f87171; font-weight: 800; }
+    .t-ok     { color: #6ee7b7; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <div class="header">
+      <div>
+        <h1>Interactive Use-After-Free Lab: <code>Session</code> &amp; <code>feedback</code></h1>
+        <p class="subtitle">
+          Run any command below (<code>login</code>, <code>logout</code>, <code>feedback</code>, <code>admin</code>) and track the 32-byte heap chunks, pointer addresses, and <code>is_admin</code> bytes in real time.
+        </p>
+      </div>
+      <div class="top-controls">
+        <button type="button" class="fix-toggle" id="fixToggle">Fix (<code>session = NULL</code> on logout): OFF</button>
+        <button type="button" class="btn secondary" id="resetBtn">Reset Heap</button>
+      </div>
+    </div>
+
+    <div class="workspace">
+      <!-- LEFT COLUMN: Commands + Pointers + 32-Byte Heap Inspector -->
+      <div>
+        <section class="card">
+          <div class="card-title">
+            <span>1. Select a Service Command &amp; Input</span>
+          </div>
+
+          <div class="cmd-grid">
+            <div class="cmd-row">
+              <span class="cmd-name">login &lt;name&gt;</span>
+              <input type="text" class="cmd-input" id="loginInput" value="alice" maxlength="27" placeholder="username (max 27 chars)" />
+              <button type="button" class="btn" id="btnLogin">Run login</button>
+            </div>
+
+            <div class="cmd-row">
+              <span class="cmd-name">logout</span>
+              <span class="cmd-note">Calls <code>free(session)</code> — marks 32-byte chunk free in freelist</span>
+              <button type="button" class="btn warn" id="btnLogout">Run logout</button>
+            </div>
+
+            <div class="cmd-row">
+              <span class="cmd-name">feedback &lt;txt&gt;</span>
+              <input type="text" class="cmd-input" id="feedbackInput" value="AAAAAAAAAAAAAAAAAAAAAAAAAAAAA" maxlength="31" placeholder="feedback text (up to 31 chars)" />
+              <button type="button" class="btn purple" id="btnFeedback">Run feedback</button>
+            </div>
+
+            <div class="cmd-row">
+              <span class="cmd-name">admin</span>
+              <span class="cmd-note">Checks <code>if (session &amp;&amp; session-&gt;is_admin)</code></span>
+              <button type="button" class="btn dark" id="btnAdmin">Run admin</button>
+            </div>
+          </div>
+
+          <div class="chips-row">
+            <span>Try feedback text:</span>
+            <button type="button" class="chip" data-fb="Great app!">Short: "Great app!" (10 B &rarr; is_admin stays 0)</button>
+            <button type="button" class="chip" data-fb="AAAAAAAAAAAAAAAAAAAAAAAAAAAAA">Long: 29 &times; 'A' (reaches byte 28 &rarr; is_admin = 0x41!)</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-title">
+            <span>2. Live Pointers &amp; 32-Byte Heap Chunks</span>
+          </div>
+
+          <div class="status-strip">
+            <div class="ptr-box" id="boxSession">
+              <div class="ptr-lbl"><span>session pointer</span><span id="lblSessionState">NULL</span></div>
+              <div class="ptr-val" id="valSession">0x0 (NULL)</div>
+            </div>
+            <div class="ptr-box" id="boxFeedback">
+              <div class="ptr-lbl"><span>feedback pointer</span><span id="lblFeedbackState">NULL</span></div>
+              <div class="ptr-val" id="valFeedback">0x0 (NULL)</div>
+            </div>
+            <div class="ptr-box" id="boxFreelist">
+              <div class="ptr-lbl"><span>32 B Freelist</span><span id="lblFreelistCount">0 free</span></div>
+              <div class="ptr-val" id="valFreelist">[ empty ]</div>
+            </div>
+          </div>
+
+          <div class="heap-list" id="heapList"></div>
+          <div class="outcome-box info" id="outcomeBox">
+            Start by clicking <strong>Run login</strong>, then try <strong>Run admin</strong>, <strong>Run logout</strong>, <strong>Run feedback</strong>, and <strong>Run admin</strong> again!
+          </div>
+        </section>
+      </div>
+
+      <!-- RIGHT COLUMN: Synchronized C Code + Terminal Log -->
+      <div>
+        <section class="code-panel">
+          <div class="code-hdr">
+            <span>uaf_session.c</span>
+            <span class="code-badge" id="codeBadge">Ready</span>
+          </div>
+          <div class="code-lines" id="codeLines"></div>
+        </section>
+
+        <section class="term-panel">
+          <div class="term-hdr">
+            <span>Program Output Log</span>
+            <span>Interactive Trace</span>
+          </div>
+          <div class="term-log" id="termLog"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const $ = (id) => document.getElementById(id);
+
+      let fixNullOnLogout = false;
+      let nextAddr = 0x602010;
+      let chunks = [];          // [{ addr, bytes: Uint8Array(32), state: "allocated"|"freed", ownerLabel }]
+      let freelist = [];        // [addr, ...] (LIFO tcache/freelist)
+      let sessionAddr = null;
+      let sessionDangling = false;
+      let feedbackAddr = null;
+      let lastAction = null;    // { kind, hlLines, hlCls, badge }
+
+      function hexAddr(a) {
+        return a === null ? "0x0 (NULL)" : "0x" + a.toString(16);
+      }
+
+      function esc(s) {
+        return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      }
+
+      function getCodeLines() {
+        return [
+          'struct Session { char username[28]; int is_admin; }; // 32 B',
+          'struct Session *session = NULL;  char *feedback = NULL;',
+          '',
+          'if (strncmp(line, "login ", 6) == 0) {',
+          '    session = calloc(1, sizeof(struct Session));',
+          '    strncpy(session->username, line + 6, 27);',
+          '}',
+          'else if (strncmp(line, "logout", 6) == 0) {',
+          '    free(session);',
+          fixNullOnLogout
+            ? '    session = NULL; // FIX: clear pointer after free!'
+            : '    // session still holds the freed heap address!',
+          '}',
+          'else if (strncmp(line, "feedback ", 9) == 0) {',
+          '    feedback = malloc(32);',
+          '    strncpy(feedback, line + 9, 31); feedback[31] = \'\\0\';',
+          '}',
+          'else if (strncmp(line, "admin", 5) == 0) {',
+          '    if (session && session->is_admin)',
+          '        printf("Admin panel unlocked!\\n");',
+          '    else',
+          '        printf("Access denied.\\n");',
+          '}'
+        ];
+      }
+
+      function appendTerm(html) {
+        const log = $("termLog");
+        const div = document.createElement("div");
+        div.innerHTML = html;
+        log.appendChild(div);
+        log.scrollTop = log.scrollHeight;
+      }
+
+      function findChunk(addr) {
+        return chunks.find((c) => c.addr === addr) || null;
+      }
+
+      function readIsAdmin(chunk) {
+        if (!chunk) return 0;
+        const b = chunk.bytes;
+        // Little-endian 32-bit int at bytes 28..31
+        return ((b[28]) | (b[29] << 8) | (b[30] << 16) | (b[31] << 24)) >>> 0;
+      }
+
+      function alloc32(zeroFill, ownerLabel) {
+        let ch;
+        let reused = false;
+        if (freelist.length > 0) {
+          const addr = freelist.pop();
+          ch = findChunk(addr);
+          ch.state = "allocated";
+          ch.ownerLabel = ownerLabel;
+          if (zeroFill) ch.bytes.fill(0);
+          reused = true;
+        } else {
+          ch = {
+            addr: nextAddr,
+            bytes: new Uint8Array(32),
+            state: "allocated",
+            ownerLabel
+          };
+          nextAddr += 0x20;
+          chunks.push(ch);
+        }
+        return { chunk: ch, reused };
+      }
+
+      function doLogin() {
+        const name = ($("loginInput").value || "alice").slice(0, 27);
+        const { chunk, reused } = alloc32(true, "Session");
+        for (let i = 0; i < name.length; i++) chunk.bytes[i] = name.charCodeAt(i) & 0xff;
+        sessionAddr = chunk.addr;
+        sessionDangling = false;
+
+        lastAction = { hlLines: [3, 4, 5, 6], hlCls: "hl-blue", badge: "login" };
+        appendTerm(`<span class="t-cmd">&gt; login ${esc(name)}</span>\n  [ session = ${hexAddr(sessionAddr)} | feedback = ${hexAddr(feedbackAddr)} ]\n  Logged in (is_admin = 0)`);
+
+        setOutcome("info",
+          `<strong>login ${esc(name)}:</strong> Allocated 32-byte <code>Session</code> at <code>${hexAddr(sessionAddr)}</code>${reused ? " (reclaimed from freelist)" : ""} with <code>username = "${esc(name)}"</code> and <code>is_admin = 0</code>.`
+        );
+        render();
+      }
+
+      function doLogout() {
+        if (sessionAddr === null) {
+          lastAction = { hlLines: [7, 8, 9, 10], hlCls: "hl-warn", badge: "logout" };
+          appendTerm(`<span class="t-cmd">&gt; logout</span>\n  session is NULL (nothing to free).`);
+          setOutcome("info", `<strong>logout:</strong> <code>session</code> is currently <code>NULL</code> — click <strong>Run login</strong> first.`);
+          render();
+          return;
+        }
+
+        const ch = findChunk(sessionAddr);
+        if (ch && ch.state === "freed") {
+          lastAction = { hlLines: [7, 8, 9, 10], hlCls: "hl-danger", badge: "DOUBLE FREE!" };
+          appendTerm(`<span class="t-cmd">&gt; logout</span>\n  <span class="t-danger">WARNING: ${hexAddr(sessionAddr)} is already freed (Double Free!)</span>`);
+          setOutcome("danger", `<strong>Double Free!</strong> <code>${hexAddr(sessionAddr)}</code> was already freed. Freeing it twice corrupts the allocator!`);
+          render();
+          return;
+        }
+
+        const freedAddr = sessionAddr;
+        if (ch) {
+          ch.state = "freed";
+          freelist.push(freedAddr);
+        }
+
+        if (fixNullOnLogout) {
+          sessionAddr = null;
+          sessionDangling = false;
+          lastAction = { hlLines: [7, 8, 9, 10], hlCls: "hl-ok", badge: "logout (safe)" };
+          appendTerm(`<span class="t-cmd">&gt; logout</span>\n  <span class="t-ok">Freed ${hexAddr(freedAddr)} and set session = NULL.</span>`);
+          setOutcome("success",
+            `<strong>logout (Fixed):</strong> Marked <code>${hexAddr(freedAddr)}</code> free in the freelist AND cleared <code>session = NULL</code>. No dangling pointer remains!`
+          );
+        } else {
+          sessionDangling = true;
+          lastAction = { hlLines: [7, 8, 9, 10], hlCls: "hl-warn", badge: "logout (dangling!)" };
+          appendTerm(`<span class="t-cmd">&gt; logout</span>\n  <span class="t-warn">Logged out. (${hexAddr(freedAddr)} marked FREE, but session still points there!)</span>`);
+          setOutcome("warn",
+            `<strong>logout:</strong> <code>free(session)</code> pushed <code>${hexAddr(freedAddr)}</code> onto the 32-byte freelist — its bytes are still in RAM, and <code>session</code> still holds <code>${hexAddr(freedAddr)}</code> (<strong>dangling pointer!</strong>). Now click <strong>Run feedback</strong>!`
+          );
+        }
+        render();
+      }
+
+      function doFeedback() {
+        const txt = ($("feedbackInput").value || "").slice(0, 31);
+        const { chunk, reused } = alloc32(false, "feedback");
+        // strncpy(feedback, txt, 31); feedback[31] = '\0';
+        chunk.bytes.fill(0);
+        for (let i = 0; i < txt.length; i++) chunk.bytes[i] = txt.charCodeAt(i) & 0xff;
+        feedbackAddr = chunk.addr;
+
+        const collided = (sessionAddr !== null && sessionAddr === feedbackAddr && sessionDangling);
+        const adminVal = readIsAdmin(chunk);
+
+        lastAction = {
+          hlLines: [11, 12, 13, 14],
+          hlCls: collided ? "hl-danger" : "hl-purple",
+          badge: collided ? "RECLAIMED!" : "feedback"
+        };
+
+        appendTerm(
+          `<span class="t-cmd">&gt; feedback ${esc(txt)}</span>\n` +
+          `  [ session = ${hexAddr(sessionAddr)} | feedback = ${hexAddr(feedbackAddr)} ]\n` +
+          (collided
+            ? `  <span class="t-danger">Feedback submitted — RECLAIMED ${hexAddr(feedbackAddr)} (same address as session!)</span>`
+            : `  Feedback submitted at ${hexAddr(feedbackAddr)}.`)
+        );
+
+        if (collided && adminVal !== 0) {
+          setOutcome("danger",
+            `<strong>Heap Reuse + Overwrite!</strong> <code>feedback = malloc(32)</code> reclaimed the freed <code>${hexAddr(feedbackAddr)}</code> chunk — the <strong>exact same address</strong> <code>session</code> still points to! Because your text is ${txt.length} chars (&ge; 29), bytes 28–31 (<code>is_admin</code>) are now <code>0x${adminVal.toString(16).padStart(8, "0")}</code> (&ne; 0). Click <strong>Run admin</strong>!`
+          );
+        } else if (collided) {
+          setOutcome("warn",
+            `<strong>Heap Reuse (is_admin still 0):</strong> <code>feedback</code> reclaimed <code>${hexAddr(feedbackAddr)}</code> (same address as <code>session</code>!), but "${esc(txt)}" is only ${txt.length} chars, so bytes 28–31 stayed <code>0x00</code>. Try 29+ characters to reach byte 28!`
+          );
+        } else {
+          setOutcome("info",
+            `<strong>feedback:</strong> Allocated a 32-byte chunk at <code>${hexAddr(feedbackAddr)}</code>${reused ? " (reclaimed from freelist)" : " (fresh heap chunk)"}. ${sessionAddr !== null && !sessionDangling ? "Notice it did NOT collide with <code>session</code> because <code>session</code> was never freed!" : ""}`
+          );
+        }
+        render();
+      }
+
+      function doAdmin() {
+        const ch = sessionAddr !== null ? findChunk(sessionAddr) : null;
+        const val = readIsAdmin(ch);
+        const granted = sessionAddr !== null && val !== 0;
+
+        lastAction = {
+          hlLines: granted ? [15, 16, 17, 20] : [15, 16, 18, 19, 20],
+          hlCls: granted ? "hl-danger" : "hl-ok",
+          badge: granted ? "UNLOCKED!" : "denied"
+        };
+
+        if (granted) {
+          appendTerm(`<span class="t-cmd">&gt; admin</span>\n  <span class="t-danger">Admin panel unlocked! (read session-&gt;is_admin = 0x${val.toString(16)} from ${hexAddr(sessionAddr)})</span>`);
+          setOutcome("danger",
+            `<strong>USE-AFTER-FREE EXPLOITED!</strong> <code>session</code> (${hexAddr(sessionAddr)}) read bytes 28–31 of the reclaimed <code>feedback</code> buffer as <code>session-&gt;is_admin = 0x${val.toString(16)}</code> (&ne; 0) and unlocked the admin panel!`
+          );
+        } else if (sessionAddr === null) {
+          appendTerm(`<span class="t-cmd">&gt; admin</span>\n  <span class="t-ok">Access denied. (session is NULL)</span>`);
+          setOutcome("success", `<strong>Access denied:</strong> <code>session</code> is <code>NULL</code>, so the check failed safely.`);
+        } else {
+          appendTerm(`<span class="t-cmd">&gt; admin</span>\n  Access denied. (session-&gt;is_admin = 0)`);
+          setOutcome("info", `<strong>Access denied:</strong> <code>session-&gt;is_admin</code> at bytes 28–31 of <code>${hexAddr(sessionAddr)}</code> is <code>0x00000000</code>.`);
+        }
+        render();
+      }
+
+      function setOutcome(cls, html) {
+        const box = $("outcomeBox");
+        box.className = "outcome-box " + cls;
+        box.innerHTML = html;
+      }
+
+      function renderCode() {
+        const lines = getCodeLines();
+        $("codeBadge").textContent = lastAction ? lastAction.badge : "Ready";
+        $("codeLines").innerHTML = lines.map((ln, idx) => {
+          const isHl = lastAction && lastAction.hlLines.includes(idx);
+          const escaped = esc(ln).replace(/(\/\/.*)$/, '<span class="c-cmt">$1</span>');
+          return `<div class="c-line ${isHl ? lastAction.hlCls : ""}"><span class="c-num">${idx + 1}</span><span class="c-txt">${escaped || " "}</span></div>`;
+        }).join("");
+      }
+
+      function render() {
+        // Fix toggle
+        const ft = $("fixToggle");
+        ft.className = "fix-toggle" + (fixNullOnLogout ? " on" : "");
+        ft.innerHTML = `Fix (<code>session = NULL</code> on logout): ${fixNullOnLogout ? "ON" : "OFF"}`;
+
+        // Pointer chips
+        const bS = $("boxSession");
+        bS.className = "ptr-box" + (sessionAddr === null ? "" : sessionDangling ? " dangling" : " active");
+        $("valSession").textContent = hexAddr(sessionAddr);
+        $("lblSessionState").textContent = sessionAddr === null ? "NULL" : sessionDangling ? "DANGLING!" : "ACTIVE";
+
+        const bF = $("boxFeedback");
+        bF.className = "ptr-box" + (feedbackAddr === null ? "" : " fb");
+        $("valFeedback").textContent = hexAddr(feedbackAddr);
+        $("lblFeedbackState").textContent = feedbackAddr === null ? "NULL" : "ACTIVE";
+
+        const bFL = $("boxFreelist");
+        bFL.className = "ptr-box" + (freelist.length > 0 ? " freelist" : "");
+        $("lblFreelistCount").textContent = `${freelist.length} free`;
+        $("valFreelist").textContent = freelist.length > 0
+          ? "[ " + freelist.map(hexAddr).join(", ") + " ]"
+          : "[ empty ]";
+
+        // Heap chunks
+        const list = $("heapList");
+        if (chunks.length === 0) {
+          list.innerHTML = `<div class="heap-empty">Heap is empty. Click <strong>Run login</strong> to allocate a 32-byte <code>Session</code> chunk.</div>`;
+        } else {
+          list.innerHTML = chunks.map((ch) => {
+            const hasSession = sessionAddr === ch.addr;
+            const hasFeedback = feedbackAddr === ch.addr;
+            const isUaf = hasSession && sessionDangling && hasFeedback;
+            const cardCls = isUaf ? "uaf" : (ch.state === "freed" ? "freed" : "allocated");
+
+            const tags = [];
+            if (hasSession && !sessionDangling) tags.push(`<span class="tag sess">session &rarr;</span>`);
+            if (hasSession && sessionDangling)  tags.push(`<span class="tag dangling">session (DANGLING!) &rarr;</span>`);
+            if (hasFeedback)                    tags.push(`<span class="tag fb">feedback &rarr;</span>`);
+            if (ch.state === "freed")           tags.push(`<span class="tag free">MARKED FREE</span>`);
+
+            const adminVal = readIsAdmin(ch);
+            let cells = "";
+            for (let i = 0; i < 32; i++) {
+              const v = ch.bytes[i];
+              const isAdminByte = i >= 28;
+              const isDirty = isAdminByte && v !== 0;
+              const chDisp = v === 0 ? "\\0" : (v >= 32 && v <= 126 ? esc(String.fromCharCode(v)) : ".");
+              const hexDisp = v.toString(16).padStart(2, "0");
+              cells += `
+                <div class="b-cell ${isDirty ? "admin-dirty" : isAdminByte ? "admin-zone" : ""}">
+                  <div class="b-idx">${i}</div>
+                  <div class="b-ch">${chDisp}</div>
+                  <div class="b-hex">${hexDisp}</div>
+                </div>
+              `;
+            }
+
+            return `
+              <div class="chunk-card ${cardCls}">
+                <div class="chunk-top">
+                  <span class="chunk-addr">Heap Chunk ${hexAddr(ch.addr)} (32 bytes)</span>
+                  <div class="tag-row">${tags.join("")}</div>
+                </div>
+                <div class="bytes-grid">${cells}</div>
+                <div class="chunk-meta">
+                  <span>Bytes 0–27: <strong>username[28]</strong></span>
+                  <span>Bytes 28–31 (<code>is_admin</code>): <span class="${adminVal !== 0 ? "bad-val" : ""}">0x${adminVal.toString(16).padStart(8, "0")} (${adminVal !== 0 ? "TRUE" : "0 / false"})</span></span>
+                </div>
+              </div>
+            `;
+          }).join("");
+        }
+
+        renderCode();
+      }
+
+      function resetAll() {
+        nextAddr = 0x602010;
+        chunks = [];
+        freelist = [];
+        sessionAddr = null;
+        sessionDangling = false;
+        feedbackAddr = null;
+        lastAction = null;
+        $("termLog").innerHTML = `<span style="color:#94a3b8;">$ ./uaf_session\n[ session = 0x0 (NULL) | feedback = 0x0 (NULL) ]</span>`;
+        setOutcome("info", `Start by clicking <strong>Run login</strong>, then try <strong>Run admin</strong>, <strong>Run logout</strong>, <strong>Run feedback</strong>, and <strong>Run admin</strong> again!`);
+        render();
+      }
+
+      $("btnLogin").addEventListener("click", doLogin);
+      $("btnLogout").addEventListener("click", doLogout);
+      $("btnFeedback").addEventListener("click", doFeedback);
+      $("btnAdmin").addEventListener("click", doAdmin);
+      $("resetBtn").addEventListener("click", resetAll);
+
+      $("fixToggle").addEventListener("click", () => {
+        fixNullOnLogout = !fixNullOnLogout;
+        resetAll();
+      });
+
+      document.querySelectorAll(".chip").forEach((c) => {
+        c.addEventListener("click", () => {
+          $("feedbackInput").value = c.dataset.fb;
+        });
+      });
+
+      resetAll();
+    })();
+  </script>
+</body>
+</html>
